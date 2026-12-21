@@ -134,23 +134,11 @@ fun WeatherReadout(
                 color = colors.onSurface, maxLines = if (setup) 2 else 1, overflow = TextOverflow.Ellipsis,
             )
             if (!setup) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        city?.name ?: stringResource(R.string.nearby),
-                        modifier = Modifier.weight(1f, fill = false),
-                        style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
-                        color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    if (current != null && onClick != null) {
-                        Text(
-                            buildAnnotatedString {
-                                append(" · ")
-                                withLink(LinkAnnotation.Url(ProviderUrl)) { append(stringResource(R.string.weather_source)) }
-                            },
-                            style = type.bodySmall.copy(shadow = shadow), color = colors.onSurface,
-                        )
-                    }
-                }
+                Text(
+                    city?.name ?: stringResource(R.string.nearby),
+                    style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
+                    color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -302,8 +290,7 @@ private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings) 
                     }
                     is ForecastHour -> {
                         val clock = entry.time.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
-                        val weekday = entry.time.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
-                        Text(listOfNotNull(weekday, clock.digits, clock.period).joinToString(" "), Modifier.weight(1f))
+                        Text(listOfNotNull(clock.digits, clock.period).joinToString(" "), Modifier.weight(1f))
                         Text(
                             stringResource(condition(entry.code, entry.daytime)), Modifier.weight(1f),
                             maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,

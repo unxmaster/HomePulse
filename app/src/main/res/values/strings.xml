@@ -69,7 +69,6 @@
     <string name="temp_celsius">%1$d°C</string>
     <string name="temp_fahrenheit">%1$d°F</string>
     <string name="weather_quota">Weather request limit reached</string>
-    <string name="weather_source">Source</string>
     <string name="weather_provider">Weather by Open-Meteo</string>
     <string name="city_provider" translatable="false">GeoNames</string>
     <string name="weather_license" translatable="false">CC BY 4.0</string>

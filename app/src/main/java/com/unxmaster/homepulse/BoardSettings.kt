@@ -24,6 +24,8 @@ data class BoardSettings(
     val memo: String = "",
     val interval: Interval = Interval.ThirtySeconds,
     val photos: List<String> = emptyList(),
+    val city: City? = null,
+    val fahrenheit: Boolean = Locale.getDefault().country == "US",
 )
 
 data class ClockText(val digits: String, val period: String?)

@@ -75,11 +75,12 @@ fun CustomizeDialog(
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
+    onChooseCity: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.padding(Dimens.regular)) {
-            CustomizePanel(settings, onChange, onPick, onClear, onDismiss)
+            CustomizePanel(settings, onChange, onPick, onClear, onChooseCity, onDismiss)
         }
     }
 }
@@ -90,6 +91,7 @@ private fun CustomizePanel(
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
+    onChooseCity: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Surface(
@@ -180,6 +182,26 @@ private fun CustomizePanel(
                         )
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                    SectionTitle(R.string.weather)
+                    settings.city?.let { Text(it.label, style = MaterialTheme.typography.bodyMedium) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+                        OutlinedButton(onChooseCity) {
+                            Text(stringResource(if (settings.city == null) R.string.choose_city else R.string.change_city))
+                        }
+                        if (settings.city != null) {
+                            TextButton({ onChange { it.copy(city = null) } }) { Text(stringResource(R.string.clear)) }
+                        }
+                    }
+                }
+                if (settings.city != null) {
+                    Options(R.string.temperature, listOf(false, true), settings.fahrenheit, { value ->
+                        onChange { it.copy(fahrenheit = value) }
+                    }) { useFahrenheit ->
+                        OptionLabel(stringResource(if (useFahrenheit) R.string.fahrenheit else R.string.celsius))
+                    }
+                }
             }
         }
     }
@@ -250,5 +272,5 @@ private fun Toggle(@StringRes label: Int, checked: Boolean, onChange: (Boolean) 
 @Preview(widthDp = 500, heightDp = 860)
 @Composable
 fun CustomizePreview() {
-    HomePulseTheme { CustomizePanel(BoardSettings(), {}, {}, {}, {}) }
+    HomePulseTheme { CustomizePanel(BoardSettings(), {}, {}, {}, {}, {}) }
 }

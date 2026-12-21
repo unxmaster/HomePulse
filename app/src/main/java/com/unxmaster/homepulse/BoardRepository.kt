@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 val Context.boardStore by preferencesDataStore("board")
 
@@ -52,6 +54,10 @@ class BoardRepository(
     private val memo = stringPreferencesKey("memo")
     private val interval = stringPreferencesKey("interval")
     private val photos = stringPreferencesKey("photos")
+    private val city = stringPreferencesKey("city")
+    private val latitude = doublePreferencesKey("latitude")
+    private val longitude = doublePreferencesKey("longitude")
+    private val fahrenheit = booleanPreferencesKey("fahrenheit")
 
     private fun Preferences.read(): BoardSettings {
         val defaults = BoardSettings()
@@ -64,6 +70,14 @@ class BoardRepository(
             memo = this[memo].orEmpty(),
             interval = this[interval]?.let(Interval::valueOf) ?: defaults.interval,
             photos = this[photos].orEmpty().lines().filter(String::isNotEmpty),
+            city = this[city]?.let { label ->
+                City(
+                    label,
+                    this[latitude] ?: throw IOException("Missing city latitude"),
+                    this[longitude] ?: throw IOException("Missing city longitude"),
+                )
+            },
+            fahrenheit = this[fahrenheit] ?: defaults.fahrenheit,
         )
     }
 
@@ -79,6 +93,16 @@ class BoardRepository(
             prefs[showMemo] = next.showMemo
             prefs[memo] = next.memo
             prefs[interval] = next.interval.name
+            prefs[fahrenheit] = next.fahrenheit
+            if (next.city == null) {
+                prefs.remove(city)
+                prefs.remove(latitude)
+                prefs.remove(longitude)
+            } else {
+                prefs[city] = next.city.label
+                prefs[latitude] = next.city.latitude
+                prefs[longitude] = next.city.longitude
+            }
         }
     }
 

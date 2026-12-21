@@ -63,15 +63,15 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import com.unxmaster.homepulse.BoardSize as Dimens
 
-data class BoardActions(val customize: () -> Unit, val editMemo: () -> Unit, val addPhotos: () -> Unit)
+data class BoardActions(val customize: () -> Unit, val editMemo: () -> Unit, val chooseCity: () -> Unit)
 
 @Composable
-fun LiveBoard(settings: BoardSettings, actions: BoardActions? = null) {
+fun LiveBoard(settings: BoardSettings, weather: Weather, actions: BoardActions? = null) {
     val now by remember { minuteTicks() }.collectAsStateWithLifecycle(LocalDateTime.now())
     val photo by remember(settings.photos, settings.interval) {
         slideshow(settings.photos, settings.interval)
     }.collectAsStateWithLifecycle(settings.photos.firstOrNull())
-    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions)
+    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions, weather)
 }
 
 @Composable
@@ -81,6 +81,7 @@ private fun Board(
     system24Hour: Boolean,
     photo: String?,
     actions: BoardActions?,
+    weather: Weather = Weather.Loading,
 ) {
     val scene = settings.palette.scene
     val right = settings.position == Position.Right
@@ -110,6 +111,7 @@ private fun Board(
         )
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val compact = maxWidth < Dimens.compactWidth
+            val weatherWidth = maxWidth * 0.48f
             val short = maxHeight < Dimens.shortHeight
             val portrait = maxHeight > maxWidth
             val edge = if (compact) Dimens.large else maxWidth * 0.055f
@@ -124,7 +126,7 @@ private fun Board(
                 Position.Right -> 1f
             }
             Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = vertical)) {
-                if (actions != null) Header(actions.customize, compact)
+                if (actions != null) Header(actions.customize)
                 Box(
                     Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f),
@@ -138,23 +140,33 @@ private fun Board(
                         modifier = Modifier.padding(bottom = Dimens.small),
                     )
                 }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
-                ) {
-                    Box(Modifier.weight(1f)) {
-                        if (settings.showMemo && settings.memo.isNotBlank()) {
-                            MemoCard(settings.memo, short, actions?.editMemo)
-                        } else if (settings.showMemo && actions != null) {
-                            BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo)
-                        }
+                val memo: @Composable () -> Unit = {
+                    if (settings.showMemo && settings.memo.isNotBlank()) {
+                        MemoCard(settings.memo, short, actions?.editMemo)
+                    } else if (settings.showMemo && actions != null) {
+                        BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo)
                     }
-                    if (photo == null && actions != null) {
-                        BoardButton(
-                            R.drawable.ic_photos, stringResource(R.string.add_photos), actions.addPhotos,
-                            iconOnly = compact && settings.showMemo && settings.memo.isNotBlank(),
-                        )
+                }
+                val conditions: @Composable () -> Unit = {
+                    if (settings.city != null) {
+                        WeatherReadout(settings.city, settings.fahrenheit, weather, interactive = actions != null)
+                    } else if (actions != null) {
+                        BoardButton(R.drawable.ic_weather, stringResource(R.string.weather), actions.chooseCity)
+                    }
+                }
+                if (compact && (settings.city != null || settings.memo.isNotBlank())) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
+                        conditions()
+                        memo()
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
+                    ) {
+                        Box(Modifier.weight(1f)) { memo() }
+                        Box(Modifier.widthIn(max = weatherWidth)) { conditions() }
                     }
                 }
             }
@@ -163,7 +175,7 @@ private fun Board(
 }
 
 @Composable
-private fun Header(customize: () -> Unit, compact: Boolean) {
+private fun Header(customize: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             painterResource(R.drawable.ic_sunset), contentDescription = null,
@@ -175,7 +187,7 @@ private fun Header(customize: () -> Unit, compact: Boolean) {
             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium,
             letterSpacing = (-0.035).em, modifier = Modifier.weight(1f), maxLines = 1,
         )
-        BoardButton(R.drawable.ic_customize, stringResource(R.string.customize), customize, iconOnly = compact)
+        BoardButton(R.drawable.ic_customize, stringResource(R.string.customize), customize, iconOnly = true)
     }
 }
 
@@ -297,17 +309,27 @@ private fun MemoCard(memo: String, short: Boolean, onEdit: (() -> Unit)?) {
 @Preview(name = "Tablet", widthDp = 1280, heightDp = 800)
 @Composable
 fun TabletPreview() {
+    val city = City("Paris, FR", 48.85341, 2.3488)
     HomePulseTheme {
-        Board(BoardSettings(), LocalDateTime.of(2026, 9, 21, 9, 41), false, null, BoardActions({}, {}, {}))
+        Board(
+            BoardSettings(city = city, fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
+            false, null, BoardActions({}, {}, {}), Weather.Current(city, 7.4, 61, false),
+        )
     }
 }
 
 @Preview(name = "Phone", widthDp = 390, heightDp = 844)
 @Composable
 fun PhonePreview() {
-    val settings = BoardSettings(palette = Palette.Lagoon, memo = "Water the herbs after breakfast")
+    val city = City("Paris, FR", 48.85341, 2.3488)
+    val settings = BoardSettings(
+        palette = Palette.Lagoon, memo = "Water the herbs after breakfast", city = city, fahrenheit = true,
+    )
     HomePulseTheme(settings.palette) {
-        Board(settings, LocalDateTime.of(2026, 9, 21, 18, 24), true, null, BoardActions({}, {}, {}))
+        Board(
+            settings, LocalDateTime.of(2026, 9, 21, 18, 24), true, null,
+            BoardActions({}, {}, {}), Weather.Current(city, 7.4, 61, false),
+        )
     }
 }
 

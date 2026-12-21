@@ -48,7 +48,8 @@ class BoardDreamService : DreamService(), SavedStateRegistryOwner, ViewModelStor
                     val board by viewModel.board.collectAsStateWithLifecycle()
                     when (val current = board) {
                         is BoardState.Ready -> HomePulseTheme(current.settings.palette) {
-                            LiveBoard(current.settings)
+                            val weather by viewModel.weather.collectAsStateWithLifecycle()
+                            LiveBoard(current.settings, weather)
                         }
                         BoardState.ReadError -> LaunchedEffect(Unit) { finish() }
                         BoardState.Loading -> Unit

@@ -5,10 +5,14 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
@@ -23,7 +27,10 @@ sealed interface BoardState {
 
 enum class SaveError { Storage, PhotoAccess, TooManyPhotos }
 
-class BoardViewModel(private val repository: BoardRepository) : ViewModel() {
+class BoardViewModel(
+    private val repository: BoardRepository,
+    private val weatherRepository: WeatherRepository = WeatherRepository(),
+) : ViewModel() {
     private val retry = Channel<Unit>(Channel.CONFLATED)
     val board = repository.settings
         .map<BoardSettings, BoardState> { BoardState.Ready(it) }
@@ -34,6 +41,14 @@ class BoardViewModel(private val repository: BoardRepository) : ViewModel() {
             true
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), BoardState.Loading)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val weather = board.map { (it as? BoardState.Ready)?.settings?.city }
+        .distinctUntilChanged()
+        .flatMapLatest { city -> city?.let(weatherRepository::current) ?: flowOf(Weather.Loading) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), Weather.Loading)
+
+    suspend fun searchCities(query: String) = weatherRepository.search(query)
 
     private val _saveError = MutableStateFlow<SaveError?>(null)
     val saveError = _saveError.asStateFlow()

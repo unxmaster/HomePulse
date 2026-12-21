@@ -60,6 +60,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
     val board by viewModel.board.collectAsStateWithLifecycle()
     val error by viewModel.saveError.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
+    var choosingCity by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia(MaxPhotos)) { selected ->
         if (selected.isNotEmpty()) viewModel.replacePhotos(selected.map { it.toString() })
     }
@@ -79,10 +80,13 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 }
             }
         } else {
-            LiveBoard(settings, BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }, pick))
+            val weather by viewModel.weather.collectAsStateWithLifecycle()
+            val chooseCity = { choosingCity = true }
+            LiveBoard(settings, weather, BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }, chooseCity))
             when (editor) {
                 Editor.Customize -> CustomizeDialog(
                     settings, viewModel::update, pick, onClear = { viewModel.replacePhotos(emptyList()) },
+                    onChooseCity = chooseCity,
                     onDismiss = { editor = null },
                 )
                 Editor.Memo -> MemoDialog(
@@ -93,7 +97,17 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     },
                     onDismiss = { editor = null },
                 )
-                null -> if (error == null) KeepAwakeWhileCharging()
+                null -> if (error == null && !choosingCity) KeepAwakeWhileCharging()
+            }
+            if (choosingCity) {
+                CityDialog(
+                    search = viewModel::searchCities,
+                    onSelect = { city ->
+                        viewModel.update { it.copy(city = city) }
+                        choosingCity = false
+                    },
+                    onDismiss = { choosingCity = false },
+                )
             }
         }
         error?.let {

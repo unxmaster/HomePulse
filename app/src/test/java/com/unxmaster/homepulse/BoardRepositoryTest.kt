@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,13 +47,19 @@ class BoardRepositoryTest {
             Palette.Ember, Position.Right, ClockMode.TwentyFour, showDate = false, showMemo = false,
             memo = "Water plants\nbefore dinner", interval = Interval.FiveMinutes,
             photos = listOf("content://photos/z", "content://photos/a"),
+            city = City("Portland, Oregon, US", 45.52, -122.67),
+            fahrenheit = !BoardSettings().fahrenheit,
         )
         openBoard {
             replacePhotos(expected.photos)
             update { expected.copy(photos = it.photos, showMemo = true) }
             update { it.copy(showMemo = false) }
         }
-        openBoard { assertEquals(expected, settings.first()) }
+        openBoard {
+            assertEquals(expected, settings.first())
+            update { it.copy(city = null) }
+        }
+        openBoard { assertNull(settings.first().city) }
     }
 
     @Test

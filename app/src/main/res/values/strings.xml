@@ -70,7 +70,16 @@
     <string name="temp_celsius">%1$d°C</string>
     <string name="temp_fahrenheit">%1$d°F</string>
     <string name="weather_provider" translatable="false">Open-Meteo</string>
-    <string name="weather_domain" translatable="false">Open-Meteo.com</string>
+    <string name="weather_source">Weather data by Open-Meteo</string>
+    <string name="weather_source_no_browser">Weather data by Open-Meteo. No browser available to open the source.</string>
+    <string name="open_weather">Open weather details</string>
+    <string name="forecast_unavailable">Detailed forecast unavailable</string>
+    <string name="feels_like">Feels like %1$s</string>
+    <string name="humidity">Humidity: %1$d%%</string>
+    <string name="wind_kph">Wind: %1$d km/h</string>
+    <string name="wind_mph">Wind: %1$d mph</string>
+    <string name="daily_forecast">Daily forecast · High / Low</string>
+    <string name="today">Today</string>
     <string name="city_provider" translatable="false">GeoNames</string>
     <string name="weather_license" translatable="false">CC BY 4.0</string>
     <string name="weather_privacy">Open-Meteo receives your search and the selected city’s coordinates. Choosing a city replaces automatic location for weather.</string>

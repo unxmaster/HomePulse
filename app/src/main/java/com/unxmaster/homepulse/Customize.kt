@@ -210,6 +210,7 @@ private fun CustomizePanel(
                     }) { useFahrenheit ->
                         OptionLabel(stringResource(if (useFahrenheit) R.string.fahrenheit else R.string.celsius))
                     }
+                    WeatherCredits()
                 }
             }
         }

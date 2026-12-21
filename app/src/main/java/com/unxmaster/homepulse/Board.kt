@@ -63,7 +63,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import com.unxmaster.homepulse.BoardSize as Dimens
 
-data class BoardActions(val customize: () -> Unit, val editMemo: () -> Unit, val setupWeather: () -> Unit)
+data class BoardActions(val customize: () -> Unit, val editMemo: () -> Unit, val openWeather: () -> Unit)
 
 @Composable
 fun LiveBoard(settings: BoardSettings, weather: Weather, actions: BoardActions? = null) {
@@ -130,7 +130,7 @@ private fun Board(
                     Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f),
                 ) {
-                    Clock(settings, now, system24Hour, portrait, weather, actions?.setupWeather)
+                    Clock(settings, now, system24Hour, portrait, weather, actions?.openWeather)
                 }
                 if (unavailable && actions != null) {
                     Text(
@@ -196,7 +196,7 @@ private fun Clock(
     system24Hour: Boolean,
     portrait: Boolean,
     weather: Weather,
-    setupWeather: (() -> Unit)?,
+    openWeather: (() -> Unit)?,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val time = now.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
@@ -217,7 +217,7 @@ private fun Clock(
         val white = MaterialTheme.colorScheme.onSurface
         val shadow = Shadow(Color.Black.copy(alpha = 0.32f), blurRadius = with(density) { Dimens.large.toPx() })
         val inset = with(density) { maxSize.toDp() * 0.048f }
-        val showWeather = settings.showWeather && (setupWeather != null || weather is Weather.Current)
+        val showWeather = settings.showWeather && (openWeather != null || weather is Weather.Current)
         val compactWeather = maxWidth < Dimens.compactWidth || maxHeight < Dimens.shortHeight
         val dateLine: @Composable () -> Unit = {
             if (settings.showDate) {
@@ -258,18 +258,7 @@ private fun Clock(
                 dateLine()
             } else {
                 Box(Modifier.padding(horizontal = inset).padding(top = Dimens.small)) {
-                    if (setupWeather != null && (weather == Weather.PermissionRequired || weather == Weather.LocationUnavailable)) {
-                        BoardButton(
-                            R.drawable.ic_weather,
-                            stringResource(if (weather == Weather.PermissionRequired) R.string.enable_weather else R.string.location_unavailable),
-                            setupWeather,
-                        )
-                    } else {
-                        WeatherReadout(
-                            settings.city, settings.fahrenheit, weather, interactive = setupWeather != null,
-                            compact = compactWeather,
-                        )
-                    }
+                    WeatherReadout(settings.city, settings.fahrenheit, weather, openWeather, compactWeather, shadow)
                 }
             }
         }

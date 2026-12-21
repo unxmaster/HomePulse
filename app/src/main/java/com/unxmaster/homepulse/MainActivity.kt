@@ -1,11 +1,13 @@
 package com.unxmaster.homepulse
 
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -66,12 +68,25 @@ class MainActivity : ComponentActivity() {
 private enum class Editor { Customize, Memo }
 private enum class LocationPrompt { Explain, Denied }
 
+private fun Context.openWeatherApp(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+    return try {
+        startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_WEATHER))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
 @Composable
 private fun HomePulse(viewModel: BoardViewModel) {
     val board by viewModel.board.collectAsStateWithLifecycle()
     val error by viewModel.saveError.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
     var choosingCity by rememberSaveable { mutableStateOf(false) }
+    var showingForecast by rememberSaveable { mutableStateOf(false) }
     var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
     val context = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -123,7 +138,11 @@ private fun HomePulse(viewModel: BoardViewModel) {
             LiveBoard(
                 settings, weather,
                 BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }) {
-                    if (weather == Weather.LocationUnavailable) chooseCity() else prompt = LocationPrompt.Explain
+                    when (weather) {
+                        Weather.PermissionRequired -> prompt = LocationPrompt.Explain
+                        Weather.LocationUnavailable -> chooseCity()
+                        else -> showingForecast = !context.openWeatherApp()
+                    }
                 },
             )
             when (editor) {
@@ -143,7 +162,10 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     },
                     onDismiss = { editor = null },
                 )
-                null -> if (error == null && !choosingCity && prompt == null) KeepAwakeWhileCharging()
+                null -> if (error == null && !choosingCity && prompt == null && !showingForecast) KeepAwakeWhileCharging()
+            }
+            if (showingForecast) {
+                ForecastDialog(settings, weather, onDismiss = { showingForecast = false })
             }
             prompt?.let { current ->
                 val denied = current == LocationPrompt.Denied

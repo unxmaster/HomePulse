@@ -21,6 +21,7 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
 - Weather appears directly below the time. On first use, choose **Use current location** and allow approximate location, or **Choose city** to search by city or postal code without location access. **Not now** leaves the board usable without weather.
 - Under **Customize → Show weather**, a saved city overrides the device location until you select **Use current location**. Change between Celsius and Fahrenheit or turn off weather to stop updates without losing the selected city.
+- Tap the weather icon or temperature beneath the clock to open Android's registered weather app on Android 13 or newer. It uses its own locations; Android's shortcut does not pass the board's coordinates. On older devices or if no app handles the shortcut, HomePulse shows feels-like temperature, humidity, wind and a seven-day forecast for the board location. The small information icon links to the weather source.
 
 Only the foreground board keeps the display awake while charging. Opening an editor, leaving the app or disconnecting power restores normal timeout behavior. Swipe from the edge to reveal Android's system bars.
 

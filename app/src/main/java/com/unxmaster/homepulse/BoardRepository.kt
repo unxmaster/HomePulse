@@ -1,0 +1,108 @@
+package com.unxmaster.homepulse
+
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.net.toUri
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+val Context.boardStore by preferencesDataStore("board")
+
+interface PhotoAccess {
+    fun retain(photo: String)
+    fun release(photo: String)
+}
+
+class PickerAccess(private val resolver: ContentResolver) : PhotoAccess {
+    override fun retain(photo: String) {
+        resolver.takePersistableUriPermission(photo.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    override fun release(photo: String) {
+        try {
+            resolver.releasePersistableUriPermission(photo.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (error: SecurityException) {
+            Log.w("HomePulse", "Photo access was already revoked", error)
+        }
+    }
+}
+
+class BoardRepository(
+    private val store: DataStore<Preferences>,
+    private val access: PhotoAccess,
+) {
+    private val photoLock = Mutex()
+    private val palette = stringPreferencesKey("palette")
+    private val position = stringPreferencesKey("position")
+    private val clockMode = stringPreferencesKey("clock_mode")
+    private val showDate = booleanPreferencesKey("show_date")
+    private val showMemo = booleanPreferencesKey("show_memo")
+    private val memo = stringPreferencesKey("memo")
+    private val interval = stringPreferencesKey("interval")
+    private val photos = stringPreferencesKey("photos")
+
+    private fun Preferences.read(): BoardSettings {
+        val defaults = BoardSettings()
+        return BoardSettings(
+            palette = this[palette]?.let(Palette::valueOf) ?: defaults.palette,
+            position = this[position]?.let(Position::valueOf) ?: defaults.position,
+            clockMode = this[clockMode]?.let(ClockMode::valueOf) ?: defaults.clockMode,
+            showDate = this[showDate] ?: defaults.showDate,
+            showMemo = this[showMemo] ?: defaults.showMemo,
+            memo = this[memo].orEmpty(),
+            interval = this[interval]?.let(Interval::valueOf) ?: defaults.interval,
+            photos = this[photos].orEmpty().lines().filter(String::isNotEmpty),
+        )
+    }
+
+    val settings = store.data.map { it.read() }.distinctUntilChanged()
+
+    suspend fun update(change: (BoardSettings) -> BoardSettings) {
+        store.edit { prefs ->
+            val next = change(prefs.read())
+            prefs[palette] = next.palette.name
+            prefs[position] = next.position.name
+            prefs[clockMode] = next.clockMode.name
+            prefs[showDate] = next.showDate
+            prefs[showMemo] = next.showMemo
+            prefs[memo] = next.memo
+            prefs[interval] = next.interval.name
+        }
+    }
+
+    suspend fun replacePhotos(selection: List<String>) = withContext(Dispatchers.IO) {
+        photoLock.withLock {
+            val next = selection.distinct()
+            var old = emptyList<String>()
+            val acquired = mutableListOf<String>()
+            var saved = false
+            try {
+                store.edit { prefs ->
+                    old = prefs.read().photos
+                    for (photo in next) {
+                        access.retain(photo)
+                        acquired.add(photo)
+                    }
+                    prefs[photos] = next.joinToString("\n")
+                }
+                saved = true
+            } finally {
+                // Keep the previous slideshow usable if any grant or the disk write failed.
+                val unused = if (saved) old - next.toSet() else acquired - old.toSet()
+                unused.forEach(access::release)
+            }
+        }
+    }
+}

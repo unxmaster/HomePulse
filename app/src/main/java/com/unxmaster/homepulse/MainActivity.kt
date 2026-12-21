@@ -1,0 +1,136 @@
+package com.unxmaster.homepulse
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+class MainActivity : ComponentActivity() {
+    private val viewModel by viewModels<BoardViewModel> { BoardViewModel.Factory }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+        setContent { HomePulse(viewModel) }
+    }
+}
+
+private enum class Editor { Customize, Memo }
+
+@Composable
+private fun HomePulse(viewModel: BoardViewModel) {
+    val board by viewModel.board.collectAsStateWithLifecycle()
+    val error by viewModel.saveError.collectAsStateWithLifecycle()
+    var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
+    val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia(MaxPhotos)) { selected ->
+        if (selected.isNotEmpty()) viewModel.replacePhotos(selected.map { it.toString() })
+    }
+    val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val settings = (board as? BoardState.Ready)?.settings
+    HomePulseTheme(settings?.palette ?: Palette.Twilight) {
+        if (settings == null) {
+            Column(
+                Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (board == BoardState.ReadError) {
+                    Text(stringResource(R.string.load_error), color = MaterialTheme.colorScheme.onSurface)
+                    Button(viewModel::retryLoad) { Text(stringResource(R.string.retry)) }
+                } else {
+                    CircularProgressIndicator()
+                }
+            }
+        } else {
+            LiveBoard(settings, BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }, pick))
+            when (editor) {
+                Editor.Customize -> CustomizeDialog(
+                    settings, viewModel::update, pick, onClear = { viewModel.replacePhotos(emptyList()) },
+                    onDismiss = { editor = null },
+                )
+                Editor.Memo -> MemoDialog(
+                    settings.memo,
+                    onSave = { memo ->
+                        viewModel.update { it.copy(memo = memo) }
+                        editor = null
+                    },
+                    onDismiss = { editor = null },
+                )
+                null -> if (error == null) KeepAwakeWhileCharging()
+            }
+        }
+        error?.let {
+            val message = when (it) {
+                SaveError.Storage -> stringResource(R.string.storage_error)
+                SaveError.PhotoAccess -> stringResource(R.string.photo_error)
+                SaveError.TooManyPhotos -> stringResource(R.string.photo_limit, MaxPhotos)
+            }
+            AlertDialog(
+                onDismissRequest = viewModel::dismissError,
+                text = { Text(message) },
+                confirmButton = {
+                    TextButton(viewModel::dismissError) { Text(stringResource(R.string.ok)) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun KeepAwakeWhileCharging() {
+    val view = LocalView.current
+    LifecycleResumeEffect(view) {
+        val context = view.context
+        val battery = context.getSystemService(BatteryManager::class.java)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                view.keepScreenOn = battery.isCharging
+            }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        view.keepScreenOn = battery.isCharging
+        onPauseOrDispose {
+            context.unregisterReceiver(receiver)
+            view.keepScreenOn = false
+        }
+    }
+}

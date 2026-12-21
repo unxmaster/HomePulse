@@ -1,0 +1,81 @@
+package com.unxmaster.homepulse
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class BoardRepositoryTest {
+    @get:Rule val directory = TemporaryFolder()
+    private val retained = mutableSetOf<String>()
+    private val access = object : PhotoAccess {
+        override fun retain(photo: String) {
+            if (photo == "denied") throw SecurityException("Grant denied")
+            retained.add(photo)
+        }
+
+        override fun release(photo: String) {
+            retained.remove(photo)
+        }
+    }
+
+    private suspend fun openBoard(block: suspend BoardRepository.() -> Unit) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val store = PreferenceDataStoreFactory.create(scope = scope) {
+            directory.root.resolve("board.preferences_pb")
+        }
+        try {
+            BoardRepository(store, access).block()
+        } finally {
+            scope.coroutineContext.job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `reopening restores settings hidden memo and ordered photo choices`() = runTest {
+        val expected = BoardSettings(
+            Palette.Ember, Position.Right, ClockMode.TwentyFour, showDate = false, showMemo = false,
+            memo = "Water plants\nbefore dinner", interval = Interval.FiveMinutes,
+            photos = listOf("content://photos/z", "content://photos/a"),
+        )
+        openBoard {
+            replacePhotos(expected.photos)
+            update { expected.copy(photos = it.photos, showMemo = true) }
+            update { it.copy(showMemo = false) }
+        }
+        openBoard { assertEquals(expected, settings.first()) }
+    }
+
+    @Test
+    fun `replacement retains overlapping photos and clearing releases remaining grants`() = runTest {
+        openBoard {
+            replacePhotos(listOf("one", "two"))
+            replacePhotos(listOf("two", "three", "two"))
+            assertEquals(setOf("two", "three"), retained)
+            assertEquals(listOf("two", "three"), settings.first().photos)
+            replacePhotos(emptyList())
+            assertTrue(retained.isEmpty())
+            assertTrue(settings.first().photos.isEmpty())
+        }
+    }
+
+    @Test
+    fun `denied photo releases new grants and preserves the prior slideshow`() = runTest {
+        openBoard {
+            replacePhotos(listOf("old"))
+            val error = runCatching { replacePhotos(listOf("new", "old", "denied")) }.exceptionOrNull()
+            assertTrue(error is SecurityException)
+            assertEquals(setOf("old"), retained)
+            assertEquals(listOf("old"), settings.first().photos)
+        }
+    }
+}

@@ -1,0 +1,45 @@
+<resources>
+    <string name="app_name" translatable="false">HomePulse</string>
+    <string name="customize">Customize</string>
+    <string name="scene">Scene</string>
+    <string name="twilight">Twilight</string>
+    <string name="lagoon">Lagoon</string>
+    <string name="ember">Ember</string>
+    <string name="clock_format">Clock format</string>
+    <string name="system">System</string>
+    <string name="twelve_hour">12 hour</string>
+    <string name="twenty_four_hour">24 hour</string>
+    <string name="clock_position">Clock position</string>
+    <string name="left">Left</string>
+    <string name="center">Center</string>
+    <string name="right">Right</string>
+    <string name="show_date">Show date</string>
+    <string name="show_memo">Show memo</string>
+    <string name="memo">Memo</string>
+    <string name="add_memo">Add memo</string>
+    <string name="edit_memo">Edit memo</string>
+    <string name="memo_hint">Write a note for your board</string>
+    <string name="memo_length">%1$d / %2$d</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="clear">Clear</string>
+    <string name="done">Done</string>
+    <string name="photos">Photos</string>
+    <string name="add_photos">Add photos</string>
+    <string name="photo_hint">Replace the scene with your photos (up to %1$d).</string>
+    <string name="photo_limit">Choose fewer photos (maximum %1$d).</string>
+    <plurals name="photos_selected">
+        <item quantity="one">%1$d photo selected</item>
+        <item quantity="other">%1$d photos selected</item>
+    </plurals>
+    <string name="replace">Replace</string>
+    <string name="slide_interval">Change photo every</string>
+    <string name="seconds">%1$d s</string>
+    <string name="minutes">%1$d min</string>
+    <string name="photo_unavailable">Photo unavailable</string>
+    <string name="storage_error">Couldn’t save changes. Check your device storage and try again.</string>
+    <string name="photo_error">Couldn’t keep access to these photos. Try selecting other photos.</string>
+    <string name="load_error">Couldn’t read your board.</string>
+    <string name="retry">Retry</string>
+    <string name="ok">OK</string>
+</resources>

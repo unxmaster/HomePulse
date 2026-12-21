@@ -1,0 +1,321 @@
+package com.unxmaster.homepulse
+
+import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAbsoluteAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import com.unxmaster.homepulse.BoardSize as Dimens
+
+data class BoardActions(val customize: () -> Unit, val editMemo: () -> Unit, val addPhotos: () -> Unit)
+
+@Composable
+fun LiveBoard(settings: BoardSettings, actions: BoardActions? = null) {
+    val now by remember { minuteTicks() }.collectAsStateWithLifecycle(LocalDateTime.now())
+    val photo by remember(settings.photos, settings.interval) {
+        slideshow(settings.photos, settings.interval)
+    }.collectAsStateWithLifecycle(settings.photos.firstOrNull())
+    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions)
+}
+
+@Composable
+private fun Board(
+    settings: BoardSettings,
+    now: LocalDateTime,
+    system24Hour: Boolean,
+    photo: String?,
+    actions: BoardActions?,
+) {
+    val scene = settings.palette.scene
+    val right = settings.position == Position.Right
+    var unavailable by remember(photo) { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(scene.night)) {
+        Landscape(scene, Modifier.fillMaxSize(), mirror = right)
+        if (photo != null) {
+            Crossfade(photo, animationSpec = tween(900), label = "Slideshow") { uri ->
+                AsyncImage(
+                    model = uri, contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                    onError = { if (uri == photo) unavailable = true },
+                )
+            }
+        }
+        val showingPhoto = photo != null && !unavailable
+        val shade = if (showingPhoto) Color.Black else scene.sky
+        val strong = shade.copy(alpha = if (showingPhoto) 0.65f else 0.54f)
+        val dim = shade.copy(alpha = if (showingPhoto) 0.46f else 0f)
+        val scrim = when (settings.position) {
+            Position.Left -> listOf(strong, dim)
+            Position.Center -> listOf(dim, strong, dim)
+            Position.Right -> listOf(dim, strong)
+        }
+        Box(
+            Modifier.fillMaxSize().background(Brush.horizontalGradient(scrim)),
+        )
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val compact = maxWidth < Dimens.compactWidth
+            val short = maxHeight < Dimens.shortHeight
+            val portrait = maxHeight > maxWidth
+            val edge = if (compact) Dimens.large else maxWidth * 0.055f
+            val vertical = when {
+                short -> Dimens.small
+                compact -> Dimens.regular
+                else -> Dimens.generous
+            }
+            val horizontal = when (settings.position) {
+                Position.Left -> -1f
+                Position.Center -> 0f
+                Position.Right -> 1f
+            }
+            Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = vertical)) {
+                if (actions != null) Header(actions.customize, compact)
+                Box(
+                    Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f),
+                ) {
+                    Clock(settings, now, system24Hour, portrait)
+                }
+                if (unavailable && actions != null) {
+                    Text(
+                        stringResource(R.string.photo_unavailable),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = Dimens.small),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (settings.showMemo && settings.memo.isNotBlank()) {
+                            MemoCard(settings.memo, short, actions?.editMemo)
+                        } else if (settings.showMemo && actions != null) {
+                            BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo)
+                        }
+                    }
+                    if (photo == null && actions != null) {
+                        BoardButton(
+                            R.drawable.ic_photos, stringResource(R.string.add_photos), actions.addPhotos,
+                            iconOnly = compact && settings.showMemo && settings.memo.isNotBlank(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(customize: () -> Unit, compact: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            painterResource(R.drawable.ic_sunset), contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Dimens.brand).scale(1.85f),
+        )
+        Spacer(Modifier.width(Dimens.gap))
+        Text(
+            stringResource(R.string.app_name), color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium,
+            letterSpacing = (-0.035).em, modifier = Modifier.weight(1f), maxLines = 1,
+        )
+        BoardButton(R.drawable.ic_customize, stringResource(R.string.customize), customize, iconOnly = compact)
+    }
+}
+
+@Composable
+private fun BoardButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, iconOnly: Boolean = false) {
+    Surface(
+        onClick = onClick, shape = CircleShape,
+        modifier = Modifier.semantics { role = Role.Button },
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.52f),
+        border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(
+            Modifier.heightIn(min = Dimens.touch).widthIn(min = Dimens.touch)
+                .padding(horizontal = if (iconOnly) Dimens.gap else Dimens.regular, vertical = Dimens.small),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.small, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(icon), contentDescription = label.takeIf { iconOnly },
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Dimens.icon),
+            )
+            if (!iconOnly) Text(label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun Clock(settings: BoardSettings, now: LocalDateTime, system24Hour: Boolean, portrait: Boolean) {
+    val locale = LocalConfiguration.current.locales[0]
+    val time = now.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
+    val date = remember(locale, now.toLocalDate()) {
+        val pattern = DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd")
+        now.format(DateTimeFormatter.ofPattern(pattern, locale))
+    }
+    val align = when (settings.position) {
+        Position.Left -> AbsoluteAlignment.Left
+        Position.Center -> Alignment.CenterHorizontally
+        Position.Right -> AbsoluteAlignment.Right
+    }
+    BoxWithConstraints {
+        val density = LocalDensity.current
+        val maxSize = with(density) {
+            minOf(maxWidth * if (portrait) 0.345f else 0.197f, maxHeight * 0.61f).toSp()
+        }.value.coerceAtLeast(Dimens.clockMin.value).sp
+        val white = MaterialTheme.colorScheme.onSurface
+        val shadow = Shadow(Color.Black.copy(alpha = 0.32f), blurRadius = with(density) { Dimens.large.toPx() })
+        Column(horizontalAlignment = align) {
+            BasicText(
+                text = buildAnnotatedString {
+                    append(time.digits)
+                    time.period?.let {
+                        withStyle(SpanStyle(fontSize = 0.20.em, fontWeight = FontWeight.Medium, letterSpacing = 0.03.em)) {
+                            append("  $it")
+                        }
+                    }
+                },
+                style = MaterialTheme.typography.displayLarge.copy(
+                    color = white, fontWeight = FontWeight.Light, letterSpacing = (-0.035).em,
+                    lineHeight = 1.1.em, fontFeatureSettings = "tnum", shadow = shadow,
+                ),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(Dimens.clockMin, maxSize, Dimens.clockStep),
+            )
+            if (settings.showDate) {
+                val inset = with(density) { maxSize.toDp() * 0.048f }
+                BasicText(
+                    date,
+                    modifier = Modifier.padding(horizontal = inset),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        color = white, shadow = shadow, lineHeight = 1.3.em,
+                    ),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(
+                        Dimens.dateMin,
+                        (maxSize.value * 0.165f).coerceIn(Dimens.dateMin.value, Dimens.dateMax.value).sp,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoCard(memo: String, short: Boolean, onEdit: (() -> Unit)?) {
+    val content: @Composable () -> Unit = {
+        Row(
+            Modifier.padding(horizontal = Dimens.regular, vertical = Dimens.gap),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_memo), stringResource(R.string.memo),
+                Modifier.size(Dimens.icon), tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                memo, modifier = Modifier.weight(1f, fill = false), maxLines = if (short) 1 else 4,
+                style = MaterialTheme.typography.bodyLarge, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (onEdit != null) {
+                Icon(
+                    painterResource(R.drawable.ic_edit), stringResource(R.string.edit_memo),
+                    Modifier.size(Dimens.icon), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    val background = MaterialTheme.colorScheme.surface.copy(alpha = 0.74f)
+    val shape = MaterialTheme.shapes.large
+    val border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outline)
+    val modifier = Modifier.widthIn(max = Dimens.memoWidth)
+    if (onEdit == null) {
+        Surface(modifier, shape, background, border = border, content = content)
+    } else {
+        Surface(onEdit, modifier, shape = shape, color = background, border = border, content = content)
+    }
+}
+
+@Preview(name = "Tablet", widthDp = 1280, heightDp = 800)
+@Composable
+fun TabletPreview() {
+    HomePulseTheme {
+        Board(BoardSettings(), LocalDateTime.of(2026, 9, 21, 9, 41), false, null, BoardActions({}, {}, {}))
+    }
+}
+
+@Preview(name = "Phone", widthDp = 390, heightDp = 844)
+@Composable
+fun PhonePreview() {
+    val settings = BoardSettings(palette = Palette.Lagoon, memo = "Water the herbs after breakfast")
+    HomePulseTheme(settings.palette) {
+        Board(settings, LocalDateTime.of(2026, 9, 21, 18, 24), true, null, BoardActions({}, {}, {}))
+    }
+}
+
+@Preview(name = "Screen saver", widthDp = 1024, heightDp = 600)
+@Composable
+fun ScreenSaverPreview() {
+    val settings = BoardSettings(palette = Palette.Ember, position = Position.Right)
+    HomePulseTheme(settings.palette) {
+        Board(settings, LocalDateTime.of(2026, 9, 21, 21, 8), true, null, null)
+    }
+}

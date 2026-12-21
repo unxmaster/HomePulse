@@ -43,6 +43,18 @@
     <string name="retry">Retry</string>
     <string name="ok">OK</string>
     <string name="weather">Weather</string>
+    <string name="show_weather">Show weather</string>
+    <string name="current_location">Current location</string>
+    <string name="nearby">Nearby</string>
+    <string name="use_current_location">Use current location</string>
+    <string name="local_weather">Local weather</string>
+    <string name="enable_weather">Set up local weather</string>
+    <string name="location_reason">To show weather below the clock, HomePulse sends your approximate location to Open-Meteo. You can choose a city instead without sharing your device location.</string>
+    <string name="location_denied">Location access is off</string>
+    <string name="location_help">Choose a city without location access, or allow approximate location in Android app settings.</string>
+    <string name="location_unavailable">Location unavailable · Choose city</string>
+    <string name="app_settings">App settings</string>
+    <string name="not_now">Not now</string>
     <string name="choose_city">Choose city</string>
     <string name="change_city">Change city</string>
     <string name="weather_city">Weather city</string>
@@ -61,7 +73,7 @@
     <string name="weather_domain" translatable="false">Open-Meteo.com</string>
     <string name="city_provider" translatable="false">GeoNames</string>
     <string name="weather_license" translatable="false">CC BY 4.0</string>
-    <string name="weather_privacy">Search and city coordinates are sent to Open-Meteo. No GPS required.</string>
+    <string name="weather_privacy">Open-Meteo receives your search and the selected city’s coordinates. Choosing a city replaces automatic location for weather.</string>
     <string name="sunny">Sunny</string>
     <string name="clear_night">Clear</string>
     <string name="mostly_clear">Mostly clear</string>

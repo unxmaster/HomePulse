@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,10 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
@@ -57,56 +61,98 @@ private fun Weather.Current.condition() = when (code) {
     else -> R.string.weather
 }
 
+private fun Weather.Current.icon() = when (code) {
+    0, 1 -> if (daytime) R.drawable.ic_sun else R.drawable.ic_moon
+    2 -> if (daytime) R.drawable.ic_weather else R.drawable.ic_cloud
+    3, 45, 48 -> R.drawable.ic_cloud
+    71, 73, 75, 77, 85, 86 -> R.drawable.ic_snow
+    95, 96, 99 -> R.drawable.ic_storm
+    in 51..82 -> R.drawable.ic_rain
+    else -> R.drawable.ic_weather
+}
+
 @Composable
-fun WeatherReadout(city: City, fahrenheit: Boolean, weather: Weather, interactive: Boolean) {
+fun WeatherReadout(city: City?, fahrenheit: Boolean, weather: Weather, interactive: Boolean, compact: Boolean) {
     val current = (weather as? Weather.Current)?.takeIf { it.city == city }
     val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val source = stringResource(if (interactive) R.string.weather_provider else R.string.weather_domain)
     Surface(
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface.copy(alpha = 0.74f),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colors.surface.copy(alpha = 0.68f),
         border = BorderStroke(Dimens.hairline, colors.outline),
     ) {
         Row(
-            Modifier.padding(horizontal = Dimens.regular, vertical = Dimens.small),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
+            Modifier.padding(
+                horizontal = if (compact) Dimens.regular else Dimens.large,
+                vertical = if (compact) Dimens.small else Dimens.gap,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) Dimens.small else Dimens.regular),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                painterResource(current?.icon() ?: R.drawable.ic_weather), contentDescription = null,
+                modifier = Modifier.size(if (compact) Dimens.large else Dimens.brand), tint = colors.primary,
+            )
             if (current != null) {
                 Text(
                     stringResource(
                         if (fahrenheit) R.string.temp_fahrenheit else R.string.temp_celsius,
                         current.degrees(fahrenheit),
                     ),
-                    style = MaterialTheme.typography.headlineLarge, color = colors.primary, maxLines = 1,
+                    style = if (compact) type.headlineMedium else type.displaySmall,
+                    color = colors.primary, maxLines = 1,
                 )
             }
             Column(Modifier.weight(1f, fill = false)) {
                 Text(
-                    buildAnnotatedString {
-                        append(city.name)
-                        if (current != null) {
-                            append(" · ")
-                            append(stringResource(current.condition()))
-                        }
+                    when {
+                        current != null -> stringResource(current.condition())
+                        weather == Weather.Unavailable -> stringResource(R.string.weather_unavailable)
+                        else -> stringResource(R.string.weather_loading)
                     },
-                    style = MaterialTheme.typography.titleMedium, color = colors.onSurface,
+                    style = if (compact) type.titleMedium else type.titleLarge,
+                    fontWeight = FontWeight.Medium, color = colors.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                val source = stringResource(R.string.weather_provider)
-                Text(
-                    buildAnnotatedString {
-                        when {
-                            current != null && interactive -> withLink(LinkAnnotation.Url(ProviderUrl)) { append(source) }
-                            current != null -> append(stringResource(R.string.weather_domain))
-                            weather == Weather.Unavailable -> append(stringResource(R.string.weather_unavailable))
-                            else -> append(stringResource(R.string.weather_loading))
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                )
+                val caption = if (compact) type.bodySmall else type.bodyMedium
+                Row {
+                    Text(
+                        city?.name ?: stringResource(R.string.nearby), modifier = Modifier.weight(1f, fill = false),
+                        style = caption, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (current != null) {
+                        Text(
+                            buildAnnotatedString {
+                                append(" · ")
+                                if (interactive) withLink(LinkAnnotation.Url(ProviderUrl)) { append(source) }
+                                else append(source)
+                            },
+                            style = caption, color = colors.onSurfaceVariant, maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+fun LocationDialog(denied: Boolean, onConfirm: () -> Unit, onChooseCity: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (denied) R.string.location_denied else R.string.local_weather)) },
+        text = { Text(stringResource(if (denied) R.string.location_help else R.string.location_reason)) },
+        confirmButton = {
+            Button(onConfirm) {
+                Text(stringResource(if (denied) R.string.app_settings else R.string.use_current_location))
+            }
+        },
+        dismissButton = {
+            TextButton(onDismiss) { Text(stringResource(R.string.not_now)) }
+            TextButton(onChooseCity) { Text(stringResource(R.string.choose_city)) }
+        },
+    )
 }
 
 @Composable

@@ -10,6 +10,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -29,6 +30,7 @@ enum class SaveError { Storage, PhotoAccess, TooManyPhotos }
 
 class BoardViewModel(
     private val repository: BoardRepository,
+    private val deviceLocation: DeviceLocation,
     private val weatherRepository: WeatherRepository = WeatherRepository(),
 ) : ViewModel() {
     private val retry = Channel<Unit>(Channel.CONFLATED)
@@ -42,10 +44,27 @@ class BoardViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), BoardState.Loading)
 
+    enum class LocationAccess { None, Foreground, CacheOnly }
+
+    private val locationAccess = MutableStateFlow(LocationAccess.None)
+
+    fun setLocationAccess(access: LocationAccess) {
+        locationAccess.value = access
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val weather = board.map { (it as? BoardState.Ready)?.settings?.city }
+    val weather = combine(board, locationAccess) { state, access ->
+        val settings = (state as? BoardState.Ready)?.settings ?: return@combine null
+        if (!settings.showWeather) return@combine null
+        settings.city to if (settings.city == null) access else LocationAccess.None
+    }
         .distinctUntilChanged()
-        .flatMapLatest { city -> city?.let(weatherRepository::current) ?: flowOf(Weather.Loading) }
+        .flatMapLatest { request ->
+            if (request == null) return@flatMapLatest flowOf(Weather.Loading)
+            val (city, access) = request
+            if (access == LocationAccess.None) weatherRepository.current(city)
+            else weatherRepository.current(city) { deviceLocation.coordinates(cacheOnly = access == LocationAccess.CacheOnly) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), Weather.Loading)
 
     suspend fun searchCities(query: String) = weatherRepository.search(query)
@@ -85,7 +104,7 @@ class BoardViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                BoardViewModel(BoardRepository(app.boardStore, PickerAccess(app.contentResolver)))
+                BoardViewModel(BoardRepository(app.boardStore, PickerAccess(app.contentResolver)), DeviceLocation(app))
             }
         }
     }

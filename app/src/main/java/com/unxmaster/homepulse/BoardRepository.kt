@@ -58,6 +58,8 @@ class BoardRepository(
     private val latitude = doublePreferencesKey("latitude")
     private val longitude = doublePreferencesKey("longitude")
     private val fahrenheit = booleanPreferencesKey("fahrenheit")
+    private val showWeather = booleanPreferencesKey("show_weather")
+    private val locationExplained = booleanPreferencesKey("location_explained")
 
     private fun Preferences.read(): BoardSettings {
         val defaults = BoardSettings()
@@ -78,6 +80,8 @@ class BoardRepository(
                 )
             },
             fahrenheit = this[fahrenheit] ?: defaults.fahrenheit,
+            showWeather = this[showWeather] ?: defaults.showWeather,
+            locationExplained = this[locationExplained] ?: defaults.locationExplained,
         )
     }
 
@@ -94,6 +98,8 @@ class BoardRepository(
             prefs[memo] = next.memo
             prefs[interval] = next.interval.name
             prefs[fahrenheit] = next.fahrenheit
+            prefs[showWeather] = next.showWeather
+            prefs[locationExplained] = next.locationExplained
             if (next.city == null) {
                 prefs.remove(city)
                 prefs.remove(latitude)

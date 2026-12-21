@@ -42,6 +42,7 @@ class BoardDreamService : DreamService(), SavedStateRegistryOwner, ViewModelStor
         }
         val extras = MutableCreationExtras().apply { this[APPLICATION_KEY] = application }
         val viewModel = ViewModelProvider.create(this, BoardViewModel.Factory, extras)[BoardViewModel::class]
+        viewModel.setLocationAccess(BoardViewModel.LocationAccess.CacheOnly)
         setContentView(
             ComposeView(this).apply {
                 setContent {

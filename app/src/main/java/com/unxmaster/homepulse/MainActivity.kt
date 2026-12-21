@@ -1,11 +1,13 @@
 package com.unxmaster.homepulse
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -13,6 +15,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,20 +28,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.unxmaster.homepulse.BoardViewModel.LocationAccess
 
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<BoardViewModel> { BoardViewModel.Factory }
@@ -54,6 +64,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Editor { Customize, Memo }
+private enum class LocationPrompt { Explain, Denied }
 
 @Composable
 private fun HomePulse(viewModel: BoardViewModel) {
@@ -61,6 +72,25 @@ private fun HomePulse(viewModel: BoardViewModel) {
     val error by viewModel.saveError.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
     var choosingCity by rememberSaveable { mutableStateOf(false) }
+    var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
+    val context = LocalContext.current
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.setLocationAccess(if (context.hasWeatherPermission()) LocationAccess.Foreground else LocationAccess.None)
+    }
+    fun useCurrentLocation() {
+        if (context.hasWeatherPermission()) {
+            viewModel.setLocationAccess(LocationAccess.Foreground)
+            viewModel.update { it.copy(city = null, locationExplained = true) }
+        } else {
+            prompt = LocationPrompt.Explain
+        }
+    }
+    val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) useCurrentLocation() else prompt = LocationPrompt.Denied
+    }
+    val appSettings = rememberLauncherForActivityResult(StartActivityForResult()) {
+        if (context.hasWeatherPermission()) useCurrentLocation()
+    }
     val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia(MaxPhotos)) { selected ->
         if (selected.isNotEmpty()) viewModel.replacePhotos(selected.map { it.toString() })
     }
@@ -82,11 +112,27 @@ private fun HomePulse(viewModel: BoardViewModel) {
         } else {
             val weather by viewModel.weather.collectAsStateWithLifecycle()
             val chooseCity = { choosingCity = true }
-            LiveBoard(settings, weather, BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }, chooseCity))
+            LaunchedEffect(settings.city, settings.showWeather, settings.locationExplained) {
+                if (settings.showWeather && settings.city == null &&
+                    !settings.locationExplained && !context.hasWeatherPermission()
+                ) {
+                    prompt = LocationPrompt.Explain
+                    viewModel.update { it.copy(locationExplained = true) }
+                }
+            }
+            LiveBoard(
+                settings, weather,
+                BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }) {
+                    if (weather == Weather.LocationUnavailable) chooseCity() else prompt = LocationPrompt.Explain
+                },
+            )
             when (editor) {
                 Editor.Customize -> CustomizeDialog(
                     settings, viewModel::update, pick, onClear = { viewModel.replacePhotos(emptyList()) },
                     onChooseCity = chooseCity,
+                    onUseCurrentLocation = if (settings.city != null || weather == Weather.PermissionRequired) {
+                        ::useCurrentLocation
+                    } else null,
                     onDismiss = { editor = null },
                 )
                 Editor.Memo -> MemoDialog(
@@ -97,7 +143,27 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     },
                     onDismiss = { editor = null },
                 )
-                null -> if (error == null && !choosingCity) KeepAwakeWhileCharging()
+                null -> if (error == null && !choosingCity && prompt == null) KeepAwakeWhileCharging()
+            }
+            prompt?.let { current ->
+                val denied = current == LocationPrompt.Denied
+                LocationDialog(
+                    denied = denied,
+                    onConfirm = {
+                        prompt = null
+                        if (denied) {
+                            val uri = "package:${context.packageName}".toUri()
+                            appSettings.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                        } else {
+                            permission.launch(ACCESS_COARSE_LOCATION)
+                        }
+                    },
+                    onChooseCity = {
+                        prompt = null
+                        chooseCity()
+                    },
+                    onDismiss = { prompt = null },
+                )
             }
             if (choosingCity) {
                 CityDialog(

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,11 +77,12 @@ fun CustomizeDialog(
     onPick: () -> Unit,
     onClear: () -> Unit,
     onChooseCity: () -> Unit,
+    onUseCurrentLocation: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.padding(Dimens.regular)) {
-            CustomizePanel(settings, onChange, onPick, onClear, onChooseCity, onDismiss)
+            CustomizePanel(settings, onChange, onPick, onClear, onChooseCity, onUseCurrentLocation, onDismiss)
         }
     }
 }
@@ -92,6 +94,7 @@ private fun CustomizePanel(
     onPick: () -> Unit,
     onClear: () -> Unit,
     onChooseCity: () -> Unit,
+    onUseCurrentLocation: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     Surface(
@@ -184,18 +187,24 @@ private fun CustomizePanel(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                    SectionTitle(R.string.weather)
-                    settings.city?.let { Text(it.label, style = MaterialTheme.typography.bodyMedium) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-                        OutlinedButton(onChooseCity) {
-                            Text(stringResource(if (settings.city == null) R.string.choose_city else R.string.change_city))
-                        }
-                        if (settings.city != null) {
-                            TextButton({ onChange { it.copy(city = null) } }) { Text(stringResource(R.string.clear)) }
+                    Toggle(R.string.show_weather, settings.showWeather) { show -> onChange { it.copy(showWeather = show) } }
+                    if (settings.showWeather) {
+                        val automatic = if (onUseCurrentLocation == null) R.string.current_location else R.string.location_denied
+                        Text(
+                            settings.city?.label ?: stringResource(automatic),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                            OutlinedButton(onChooseCity) {
+                                Text(stringResource(if (settings.city == null) R.string.choose_city else R.string.change_city))
+                            }
+                            if (onUseCurrentLocation != null) {
+                                TextButton(onUseCurrentLocation) { Text(stringResource(R.string.use_current_location)) }
+                            }
                         }
                     }
                 }
-                if (settings.city != null) {
+                if (settings.showWeather) {
                     Options(R.string.temperature, listOf(false, true), settings.fahrenheit, { value ->
                         onChange { it.copy(fahrenheit = value) }
                     }) { useFahrenheit ->
@@ -269,8 +278,9 @@ private fun Toggle(@StringRes label: Int, checked: Boolean, onChange: (Boolean) 
     }
 }
 
-@Preview(widthDp = 500, heightDp = 860)
+@Preview(widthDp = 500, heightDp = 960)
 @Composable
 fun CustomizePreview() {
-    HomePulseTheme { CustomizePanel(BoardSettings(), {}, {}, {}, {}, {}) }
+    val settings = BoardSettings(city = City("Paris, FR", 48.85, 2.35))
+    HomePulseTheme { CustomizePanel(settings, {}, {}, {}, {}, {}, {}) }
 }

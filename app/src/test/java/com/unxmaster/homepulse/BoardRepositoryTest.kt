@@ -49,6 +49,7 @@ class BoardRepositoryTest {
             photos = listOf("content://photos/z", "content://photos/a"),
             city = City("Portland, Oregon, US", 45.52, -122.67),
             fahrenheit = !BoardSettings().fahrenheit,
+            showWeather = false, locationExplained = true,
         )
         openBoard {
             replacePhotos(expected.photos)

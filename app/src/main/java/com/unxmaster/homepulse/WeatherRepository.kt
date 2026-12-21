@@ -17,10 +17,14 @@ data class City(val label: String, val latitude: Double, val longitude: Double) 
     val name get() = label.substringBefore(',')
 }
 
+data class Coordinates(val latitude: Double, val longitude: Double)
+
 sealed interface Weather {
     data object Loading : Weather
     data object Unavailable : Weather
-    data class Current(val city: City, val celsius: Double, val code: Int, val daytime: Boolean) : Weather {
+    data object PermissionRequired : Weather
+    data object LocationUnavailable : Weather
+    data class Current(val city: City?, val celsius: Double, val code: Int, val daytime: Boolean) : Weather {
         fun degrees(fahrenheit: Boolean) = (if (fahrenheit) celsius * 1.8 + 32 else celsius).roundToInt()
     }
 }
@@ -40,11 +44,21 @@ class WeatherRepository(private val fetch: suspend (String) -> String = ::downlo
         }
     }
 
-    fun current(city: City) = flow {
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}" +
-            "&current=temperature_2m,weather_code,is_day&temperature_unit=celsius"
+    fun current(city: City?, locate: (suspend () -> Coordinates?)? = null) = flow {
+        if (city == null && locate == null) {
+            emit(Weather.PermissionRequired)
+            return@flow
+        }
         emit(Weather.Loading)
         while (true) {
+            val coordinates = city?.let { Coordinates(it.latitude, it.longitude) } ?: locate?.invoke()
+            if (coordinates == null) {
+                emit(Weather.LocationUnavailable)
+                delay(1.minutes)
+                continue
+            }
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=${coordinates.latitude}&longitude=${coordinates.longitude}" +
+                "&current=temperature_2m,weather_code,is_day&temperature_unit=celsius"
             val weather = try {
                 request(url) { json ->
                     val current = json.getJSONObject("current")

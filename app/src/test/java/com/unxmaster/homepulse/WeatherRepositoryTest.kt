@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -15,37 +16,44 @@ import java.time.LocalDate
 @OptIn(ExperimentalCoroutinesApi::class)
 class WeatherRepositoryTest {
     private val city = City("Paris, FR", 48.85, 2.35)
-    private val rain = """{"current":{"temperature_2m":7.4,"weather_code":61,"is_day":0}}"""
+    private val paris = Coordinates(48.85, 2.35)
+    private val current = Weather.Current(
+        city, paris, 7.4, Condition("RAIN", "Pluie"), false, "Europe/Paris", WeatherDetails(3.6, 78, 18.5),
+    )
+    private val rain = """{
+        "timeZone":{"id":"Europe/Paris"},"isDaytime":false,
+        "weatherCondition":{"type":"RAIN","description":{"text":"Pluie","languageCode":"fr"}},
+        "temperature":{"degrees":7.4,"unit":"CELSIUS"},
+        "feelsLikeTemperature":{"degrees":3.6,"unit":"CELSIUS"},"relativeHumidity":78,
+        "wind":{"speed":{"value":18.5,"unit":"KILOMETERS_PER_HOUR"}}
+    }"""
     private val forecast = """{
-        "current":{"temperature_2m":7.4,"weather_code":61,"is_day":0,
-            "apparent_temperature":3.6,"relative_humidity_2m":78,"wind_speed_10m":18.5},
-        "daily":{"time":["2026-12-31","2027-01-01"],"weather_code":[61,0],
-            "temperature_2m_min":[2,-1],"temperature_2m_max":[8,6]}
+        "forecastDays":[
+            {"displayDate":{"year":2026,"month":12,"day":31},
+             "daytimeForecast":{"weatherCondition":{"type":"RAIN","description":{"text":"Pluie"}}},
+             "minTemperature":{"degrees":2,"unit":"CELSIUS"},"maxTemperature":{"degrees":8,"unit":"CELSIUS"}},
+            {"displayDate":{"year":2027,"month":1,"day":1},
+             "daytimeForecast":{"weatherCondition":{"type":"CLEAR","description":{"text":"Sunny"}}},
+             "minTemperature":{"degrees":-1,"unit":"CELSIUS"},"maxTemperature":{"degrees":6,"unit":"CELSIUS"}}
+        ]
     }"""
 
     @Test
-    fun `search encodes the query and distinguishes cities with the same name`() = runTest {
-        val repository = WeatherRepository { url ->
-            assertTrue(url.contains("name=Paris%2C+France&"))
-            """{"results":[
-                {"name":"Paris","country_code":"FR","latitude":48.85,"longitude":2.35},
-                {"name":"Paris","admin1":"Texas","country_code":"US","latitude":33.66,"longitude":-95.56}
-            ]}"""
+    fun `missing optional details do not hide current conditions or invent zero measurements`() = runTest {
+        val repository = WeatherRepository {
+            rain.replace("3.6", "null").replace("78", "null").replace("KILOMETERS_PER_HOUR", "MILES_PER_HOUR")
         }
-        assertEquals(
-            listOf(city, City("Paris, Texas, US", 33.66, -95.56)),
-            repository.search(" Paris, France "),
-        )
-        assertTrue(WeatherRepository { "{}" }.search("no match").isEmpty())
+        assertEquals(current.copy(details = WeatherDetails()), repository.current(city).first { it != Weather.Loading })
     }
 
     @Test
     fun `weather follows selected coordinates and refreshes every fifteen minutes`() = runTest {
         val repository = WeatherRepository { url ->
-            assertTrue(url.contains("latitude=48.85&longitude=2.35&"))
+            assertTrue(url.startsWith("https://weather.googleapis.com/v1/currentConditions:lookup?"))
+            assertTrue(url.contains("location.latitude=48.85&location.longitude=2.35&unitsSystem=METRIC"))
+            assertFalse(url.contains("key="))
             rain
         }
-        val current = Weather.Current(city, 7.4, 61, daytime = false)
         val weather = repository.current(city) { error("A saved city must bypass device location") }
         assertEquals(listOf(Weather.Loading, current, current), weather.take(3).toList())
         assertEquals(900_000L, currentTime)
@@ -54,44 +62,49 @@ class WeatherRepositoryTest {
     }
 
     @Test
-    fun `forecast details follow the weather location and local dates`() = runTest {
+    fun `forecast is fetched on demand for the displayed coordinates and local dates`() = runTest {
         val repository = WeatherRepository { url ->
-            assertTrue(url.contains("latitude=48.85&longitude=2.35&"))
-            assertTrue(url.contains("timezone=auto"))
-            assertTrue(url.contains("forecast_days=7"))
+            assertTrue(url.startsWith("https://weather.googleapis.com/v1/forecast/days:lookup?"))
+            assertTrue(url.contains("location.latitude=48.85&location.longitude=2.35&unitsSystem=METRIC"))
+            assertTrue(url.contains("days=7&pageSize=7"))
+            assertFalse(url.contains("key="))
             forecast
         }
         val days = listOf(
-            ForecastDay(LocalDate.of(2026, 12, 31), 61, 2.0, 8.0),
-            ForecastDay(LocalDate.of(2027, 1, 1), 0, -1.0, 6.0),
+            ForecastDay(LocalDate.of(2026, 12, 31), current.condition, 2.0, 8.0),
+            ForecastDay(LocalDate.of(2027, 1, 1), Condition("CLEAR", "Sunny"), -1.0, 6.0),
         )
-        assertEquals(
-            Weather.Current(city, 7.4, 61, false, WeatherDetails(3.6, 78, 18.5, days)),
-            repository.current(city).first { it != Weather.Loading },
-        )
+        assertEquals(days, repository.forecast(current.coordinates))
+        val fullDay = WeatherRepository { forecast.replace("daytimeForecast", "fullDayForecast") }
+        assertEquals(days, fullDay.forecast(current.coordinates))
     }
 
     @Test
-    fun `incomplete daily data still shows current conditions without invented lows`() = runTest {
-        val repository = WeatherRepository { forecast.replace("[2,-1]", "[2,null]") }
-        assertEquals(
-            Weather.Current(city, 7.4, 61, false),
-            repository.current(city).first { it != Weather.Loading },
-        )
+    fun `invalid daily readings and dates fail independently from current weather`() = runTest {
+        for (broken in listOf(forecast.replace("-1,", "null,"), forecast.replace(":31}", ":32}"))) {
+            val repository = WeatherRepository { url -> if ("forecast/days" in url) broken else rain }
+            assertEquals(current, repository.current(city).first { it != Weather.Loading })
+            val error = runCatching { repository.forecast(current.coordinates) }.exceptionOrNull()
+            assertTrue(error is IOException)
+        }
     }
 
     @Test
     fun `automatic weather uses a new fix on each refresh without saving a city`() = runTest {
-        val fixes = listOf(Coordinates(48.85, 2.35), Coordinates(51.5, -0.12)).iterator()
+        val london = Coordinates(51.5, -0.12)
+        val fixes = listOf(paris, london).iterator()
         val requests = mutableListOf<String>()
         val repository = WeatherRepository { url ->
-            requests += url.substringAfter('?').substringBefore("&current")
+            requests += url.substringAfter('?').substringBefore("&unitsSystem")
             rain
         }
         val weather = repository.current(BoardSettings().city) { fixes.next() }
-        val current = Weather.Current(null, 7.4, 61, daytime = false)
-        assertEquals(listOf(Weather.Loading, current, current), weather.take(3).toList())
-        assertEquals(listOf("latitude=48.85&longitude=2.35", "latitude=51.5&longitude=-0.12"), requests)
+        val local = current.copy(city = null)
+        assertEquals(listOf(Weather.Loading, local, local.copy(coordinates = london)), weather.take(3).toList())
+        assertEquals(
+            listOf("location.latitude=48.85&location.longitude=2.35", "location.latitude=51.5&location.longitude=-0.12"),
+            requests,
+        )
         assertEquals(900_000L, currentTime)
     }
 
@@ -101,7 +114,7 @@ class WeatherRepositoryTest {
         val repository = WeatherRepository { url -> requests += url; rain }
         assertEquals(listOf(Weather.PermissionRequired), repository.current(null).toList())
         assertTrue(requests.isEmpty())
-        assertEquals(Weather.Current(city, 7.4, 61, false), repository.current(city).take(2).toList().last())
+        assertEquals(current, repository.current(city).first { it != Weather.Loading })
         assertEquals(1, requests.size)
     }
 
@@ -110,12 +123,12 @@ class WeatherRepositoryTest {
         var attempt = 0
         val repository = WeatherRepository { url ->
             assertEquals(60_000L, currentTime)
-            assertTrue(url.contains("latitude=48.85&longitude=2.35&"))
+            assertTrue(url.contains("location.latitude=48.85&location.longitude=2.35&"))
             rain
         }
-        val weather = repository.current(null) { if (++attempt == 1) null else Coordinates(48.85, 2.35) }
+        val weather = repository.current(null) { if (++attempt == 1) null else paris }
         assertEquals(
-            listOf(Weather.Loading, Weather.LocationUnavailable, Weather.Current(null, 7.4, 61, false)),
+            listOf(Weather.Loading, Weather.LocationUnavailable, current.copy(city = null)),
             weather.take(3).toList(),
         )
     }
@@ -126,14 +139,33 @@ class WeatherRepositoryTest {
         val repository = WeatherRepository {
             when (++attempt) {
                 1 -> throw IOException("offline")
-                2 -> """{"current":{"temperature_2m":null}}"""
+                2 -> rain.replace("7.4", "null")
+                3 -> rain.replace("CELSIUS", "FAHRENHEIT")
+                4 -> "{}"
                 else -> rain
             }
         }
         assertEquals(
-            listOf(Weather.Loading, Weather.Unavailable, Weather.Unavailable, Weather.Current(city, 7.4, 61, false)),
-            repository.current(city).take(4).toList(),
+            listOf(Weather.Loading) + List(4) { Weather.Unavailable } + current,
+            repository.current(city).take(6).toList(),
         )
-        assertEquals(120_000L, currentTime)
+        assertEquals(240_000L, currentTime)
+    }
+
+    @Test
+    fun `rejected key stops polling and rate limits back off before recovery`() = runTest {
+        val unreadable = WeatherRepository { throw WeatherKeyException(IllegalArgumentException("Invalid encoding")) }
+        assertEquals(listOf(Weather.Loading, Weather.KeyRejected), unreadable.current(city).take(3).toList())
+        for (status in listOf(400, 401, 403)) {
+            val denied = WeatherRepository { throw WeatherApiException(status) }
+            assertEquals(listOf(Weather.Loading, Weather.KeyRejected), denied.current(city).take(3).toList())
+        }
+        var attempt = 0
+        val limited = WeatherRepository {
+            if (++attempt == 1) throw WeatherApiException(429)
+            rain
+        }
+        assertEquals(listOf(Weather.Loading, Weather.QuotaExceeded, current), limited.current(city).take(3).toList())
+        assertEquals(3_600_000L, currentTime)
     }
 }

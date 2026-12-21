@@ -1,17 +1,13 @@
 package com.unxmaster.homepulse
 
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLEncoder
+import java.time.DateTimeException
 import java.time.LocalDate
-import java.time.format.DateTimeParseException
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 
@@ -20,47 +16,35 @@ data class City(val label: String, val latitude: Double, val longitude: Double) 
 }
 
 data class Coordinates(val latitude: Double, val longitude: Double)
-
-data class ForecastDay(val date: LocalDate, val code: Int, val low: Double, val high: Double)
-
-data class WeatherDetails(
-    val feelsLike: Double,
-    val humidity: Int,
-    val windKph: Double,
-    val days: List<ForecastDay>,
-)
+data class Condition(val type: String, val description: String)
+data class ForecastDay(val date: LocalDate, val condition: Condition, val low: Double, val high: Double)
+data class WeatherDetails(val feelsLike: Double? = null, val humidity: Int? = null, val windKph: Double? = null)
 
 fun Double.degrees(fahrenheit: Boolean) = (if (fahrenheit) this * 1.8 + 32 else this).roundToInt()
 
 sealed interface Weather {
     data object Loading : Weather
     data object Unavailable : Weather
+    data object KeyRequired : Weather
+    data object KeyRejected : Weather
+    data object QuotaExceeded : Weather
     data object PermissionRequired : Weather
     data object LocationUnavailable : Weather
     data class Current(
         val city: City?,
+        val coordinates: Coordinates,
         val celsius: Double,
-        val code: Int,
+        val condition: Condition,
         val daytime: Boolean,
-        val details: WeatherDetails? = null,
+        val timeZone: String,
+        val details: WeatherDetails = WeatherDetails(),
     ) : Weather
 }
 
-class WeatherRepository(private val fetch: suspend (String) -> String = ::download) {
-    suspend fun search(query: String): List<City> {
-        val name = URLEncoder.encode(query.trim(), "UTF-8")
-        return request("https://geocoding-api.open-meteo.com/v1/search?name=$name&count=5") { json ->
-            if (!json.has("results")) return@request emptyList()
-            val results = json.getJSONArray("results")
-            List(results.length()) { index ->
-                val result = results.getJSONObject(index)
-                val label = listOf(result.getString("name"), result.optString("admin1"), result.optString("country_code"))
-                    .filter(String::isNotBlank).distinct().joinToString(", ")
-                City(label, result.getDouble("latitude"), result.getDouble("longitude"))
-            }
-        }
-    }
+class WeatherApiException(val status: Int) : IOException("Google Weather request failed ($status)")
+class WeatherKeyException(cause: Exception) : IOException("Cannot access the saved weather key", cause)
 
+class WeatherRepository(private val fetch: suspend (String) -> String) {
     fun current(city: City?, locate: (suspend () -> Coordinates?)? = null) = flow {
         if (city == null && locate == null) {
             emit(Weather.PermissionRequired)
@@ -69,74 +53,82 @@ class WeatherRepository(private val fetch: suspend (String) -> String = ::downlo
         emit(Weather.Loading)
         while (true) {
             val coordinates = city?.let { Coordinates(it.latitude, it.longitude) } ?: locate?.invoke()
-            if (coordinates == null) {
-                emit(Weather.LocationUnavailable)
-                delay(1.minutes)
-                continue
-            }
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=${coordinates.latitude}&longitude=${coordinates.longitude}" +
-                "&current=temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m" +
-                "&daily=weather_code,temperature_2m_min,temperature_2m_max&forecast_days=7&timezone=auto" +
-                "&temperature_unit=celsius&wind_speed_unit=kmh"
-            val weather = try {
-                request(url) { json ->
-                    val current = json.getJSONObject("current")
-                    val temperature = current.getDouble("temperature_2m")
-                    if (!temperature.isFinite()) throw IOException("Invalid temperature")
-                    Weather.Current(
-                        city, temperature, current.getInt("weather_code"), current.getInt("is_day") == 1,
-                        details = details(current, json.optJSONObject("daily")),
-                    )
-                }
-            } catch (error: IOException) {
-                Weather.Unavailable
-            }
+            val weather = if (coordinates == null) Weather.LocationUnavailable else conditions(city, coordinates)
             emit(weather)
-            delay(if (weather == Weather.Unavailable) 1.minutes else 15.minutes)
-        }
-    }
-
-    // A partial forecast shouldn't prevent the clock from showing valid current conditions.
-    private fun details(current: JSONObject, daily: JSONObject?): WeatherDetails? {
-        if (daily == null) return null
-        return try {
-            val dates = daily.getJSONArray("time")
-            val codes = daily.getJSONArray("weather_code")
-            val lows = daily.getJSONArray("temperature_2m_min")
-            val highs = daily.getJSONArray("temperature_2m_max")
-            val feelsLike = current.getDouble("apparent_temperature")
-            val wind = current.getDouble("wind_speed_10m")
-            if (!feelsLike.isFinite() || !wind.isFinite() || dates.length() == 0) return null
-            val days = List(dates.length()) { index ->
-                val low = lows.getDouble(index)
-                val high = highs.getDouble(index)
-                if (!low.isFinite() || !high.isFinite()) return null
-                ForecastDay(LocalDate.parse(dates.getString(index)), codes.getInt(index), low, high)
+            when (weather) {
+                Weather.KeyRejected -> return@flow
+                Weather.Unavailable, Weather.LocationUnavailable -> delay(1.minutes)
+                Weather.QuotaExceeded -> delay(60.minutes)
+                else -> delay(15.minutes)
             }
-            WeatherDetails(feelsLike, current.getInt("relative_humidity_2m"), wind, days)
-        } catch (_: JSONException) {
-            null
-        } catch (_: DateTimeParseException) {
-            null
         }
     }
 
-    private suspend fun <T> request(url: String, parse: (JSONObject) -> T): T {
+    private suspend fun conditions(city: City?, coordinates: Coordinates): Weather = try {
+        val json = lookup("currentConditions", coordinates)
+        val wind = json.optJSONObject("wind")?.optJSONObject("speed")
+        val details = WeatherDetails(
+            json.optJSONObject("feelsLikeTemperature")?.celsiusOrNull(),
+            json.optInt("relativeHumidity", -1).takeIf { it in 0..100 },
+            wind?.takeIf { it.optString("unit") == "KILOMETERS_PER_HOUR" }
+                ?.optDouble("value")?.takeIf { it.isFinite() && it >= 0 },
+        )
+        Weather.Current(
+            city, coordinates, json.getJSONObject("temperature").celsius(), json.condition(),
+            json.getBoolean("isDaytime"), json.getJSONObject("timeZone").getString("id"), details,
+        )
+    } catch (error: WeatherApiException) {
+        when (error.status) {
+            400, 401, 403 -> Weather.KeyRejected
+            429 -> Weather.QuotaExceeded
+            else -> Weather.Unavailable
+        }
+    } catch (_: WeatherKeyException) {
+        Weather.KeyRejected
+    } catch (_: IOException) {
+        Weather.Unavailable
+    } catch (_: JSONException) {
+        Weather.Unavailable
+    }
+
+    suspend fun forecast(coordinates: Coordinates): List<ForecastDay> {
         try {
-            return parse(JSONObject(fetch(url)))
+            val days = lookup("forecast/days", coordinates, "&days=7&pageSize=7").getJSONArray("forecastDays")
+            if (days.length() == 0) throw IOException("No forecast available")
+            return List(days.length()) { index ->
+                val day = days.getJSONObject(index)
+                val date = day.getJSONObject("displayDate")
+                val period = day.optJSONObject("fullDayForecast") ?: day.optJSONObject("daytimeForecast")
+                    ?: day.getJSONObject("nighttimeForecast")
+                ForecastDay(
+                    LocalDate.of(date.getInt("year"), date.getInt("month"), date.getInt("day")),
+                    period.condition(), day.getJSONObject("minTemperature").celsius(),
+                    day.getJSONObject("maxTemperature").celsius(),
+                )
+            }
         } catch (error: JSONException) {
-            throw IOException("Invalid Open-Meteo response", error)
+            throw IOException("Invalid Google Weather forecast", error)
+        } catch (error: DateTimeException) {
+            throw IOException("Invalid forecast date", error)
         }
     }
-}
 
-private suspend fun download(url: String) = withContext(Dispatchers.IO) {
-    val connection = URL(url).openConnection() as HttpURLConnection
-    try {
-        connection.connectTimeout = 8_000
-        connection.readTimeout = 8_000
-        connection.inputStream.bufferedReader().use { it.readText() }
-    } finally {
-        connection.disconnect()
+    private suspend fun lookup(endpoint: String, point: Coordinates, options: String = ""): JSONObject {
+        val url = "https://weather.googleapis.com/v1/$endpoint:lookup" +
+            "?location.latitude=${point.latitude}&location.longitude=${point.longitude}" +
+            "&unitsSystem=METRIC&languageCode=${Locale.getDefault().toLanguageTag()}$options"
+        return JSONObject(fetch(url))
+    }
+
+    private fun JSONObject.celsiusOrNull() =
+        optDouble("degrees").takeIf { it.isFinite() && optString("unit") == "CELSIUS" }
+
+    private fun JSONObject.celsius() = celsiusOrNull() ?: throw IOException("Invalid temperature")
+
+    private fun JSONObject.condition(): Condition {
+        val value = getJSONObject("weatherCondition")
+        val text = value.getJSONObject("description").getString("text")
+        if (text.isBlank() || text == "null") throw IOException("Missing weather description")
+        return Condition(value.optString("type"), text)
     }
 }

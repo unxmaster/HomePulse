@@ -307,7 +307,8 @@ fun TabletPreview() {
     HomePulseTheme {
         Board(
             BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
-            false, null, BoardActions({}, {}, {}), Weather.Current(null, 21.4, 2, true),
+            false, null, BoardActions({}, {}, {}),
+            Weather.Current(null, Coordinates(51.5, -0.12), 21.4, Condition("PARTLY_CLOUDY", "Partly cloudy"), true, "Europe/London"),
         )
     }
 }
@@ -322,7 +323,8 @@ fun PhonePreview() {
     HomePulseTheme(settings.palette) {
         Board(
             settings, LocalDateTime.of(2026, 9, 21, 18, 24), true, null,
-            BoardActions({}, {}, {}), Weather.Current(city, 7.4, 61, false),
+            BoardActions({}, {}, {}),
+            Weather.Current(city, Coordinates(city.latitude, city.longitude), 7.4, Condition("RAIN", "Rain"), false, "Europe/Paris"),
         )
     }
 }
@@ -332,6 +334,9 @@ fun PhonePreview() {
 fun ScreenSaverPreview() {
     val settings = BoardSettings(palette = Palette.Ember, position = Position.Right, fahrenheit = false)
     HomePulseTheme(settings.palette) {
-        Board(settings, LocalDateTime.of(2026, 9, 21, 21, 8), true, null, null, Weather.Current(null, 17.8, 0, false))
+        Board(
+            settings, LocalDateTime.of(2026, 9, 21, 21, 8), true, null, null,
+            Weather.Current(null, Coordinates(51.5, -0.12), 17.8, Condition("CLEAR", "Clear"), false, "Europe/London"),
+        )
     }
 }

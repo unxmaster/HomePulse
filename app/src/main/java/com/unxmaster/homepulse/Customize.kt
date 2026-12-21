@@ -76,13 +76,14 @@ fun CustomizeDialog(
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
+    onManageKey: () -> Unit,
     onChooseCity: () -> Unit,
     onUseCurrentLocation: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.padding(Dimens.regular)) {
-            CustomizePanel(settings, onChange, onPick, onClear, onChooseCity, onUseCurrentLocation, onDismiss)
+            CustomizePanel(settings, onChange, onPick, onClear, onManageKey, onChooseCity, onUseCurrentLocation, onDismiss)
         }
     }
 }
@@ -93,6 +94,7 @@ private fun CustomizePanel(
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
+    onManageKey: () -> Unit,
     onChooseCity: () -> Unit,
     onUseCurrentLocation: (() -> Unit)?,
     onDismiss: () -> Unit,
@@ -210,7 +212,7 @@ private fun CustomizePanel(
                     }) { useFahrenheit ->
                         OptionLabel(stringResource(if (useFahrenheit) R.string.fahrenheit else R.string.celsius))
                     }
-                    WeatherCredits()
+                    OutlinedButton(onManageKey) { Text(stringResource(R.string.google_weather_key)) }
                 }
             }
         }
@@ -279,9 +281,9 @@ private fun Toggle(@StringRes label: Int, checked: Boolean, onChange: (Boolean) 
     }
 }
 
-@Preview(widthDp = 500, heightDp = 960)
+@Preview(widthDp = 500, heightDp = 1024)
 @Composable
 fun CustomizePreview() {
     val settings = BoardSettings(city = City("Paris, FR", 48.85, 2.35))
-    HomePulseTheme { CustomizePanel(settings, {}, {}, {}, {}, {}, {}) }
+    HomePulseTheme { CustomizePanel(settings, {}, {}, {}, {}, {}, {}, {}) }
 }

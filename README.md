@@ -1,6 +1,6 @@
 # HomePulse
 
-HomePulse turns a tablet or phone into a full-screen clock, photo frame, memo board and optional weather display. It needs no account or photo library grant. The default background is an original landscape drawn in Compose.
+HomePulse turns a tablet or phone into a full-screen clock, photo frame, memo board and optional weather display. The board needs no account or photo library grant. Weather requires a Google Weather API key. The default background is an original landscape drawn in Compose.
 
 ## Build
 
@@ -12,18 +12,25 @@ For command-line builds, point `JAVA_HOME` at a compatible JDK (17 or the Androi
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\apk\debug\app-debug.apk`. The JVM tests cover clock and slideshow timing, saved preferences, photo grants, city search, weather updates and error recovery.
+On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\apk\debug\app-debug.apk`. The JVM tests cover clock and slideshow timing, saved preferences, photo grants, weather updates, forecasts and error recovery. No key is needed to build or run tests.
 
 ## Use the board
 
 - Tap the **sliders icon** at the top right to customize the scene, clock position, time format, date and memo visibility. Changes save automatically.
 - Tap **Add memo** or an existing note to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
-- Weather appears directly below the time. On first use, choose **Use current location** and allow approximate location, or **Choose city** to search by city or postal code without location access. **Not now** leaves the board usable without weather.
-- Under **Customize → Show weather**, a saved city overrides the device location until you select **Use current location**. Change between Celsius and Fahrenheit or turn off weather to stop updates without losing the selected city.
-- Tap the weather icon or temperature beneath the clock to open Android's registered weather app on Android 13 or newer. It uses its own locations; Android's shortcut does not pass the board's coordinates. On older devices or if no app handles the shortcut, HomePulse shows feels-like temperature, humidity, wind and a seven-day forecast for the board location. The small information icon links to the weather source.
 
 Only the foreground board keeps the display awake while charging. Opening an editor, leaving the app or disconnecting power restores normal timeout behavior. Swipe from the edge to reveal Android's system bars.
+
+## Google Weather
+
+1. For testing, eligible personal Google accounts can get a [Maps Demo Key](https://developers.google.com/maps/documentation/weather/demo-key) at no cost (100 requests per API per day). For regular use, [enable the Weather API and billing](https://developers.google.com/maps/documentation/weather/get-api-key) in Google Cloud. Restrict the key to the Weather API and set quotas.
+2. Tap **Set up Google Weather** below the clock or **Customize → Google Weather API key**. Enter your key on the device and save. Use the same dialog to replace or remove it. HomePulse encrypts the key using Android Keystore; never put a key in source control or the APK.
+3. Allow approximate location for local weather, or **Choose city** to search by city or postal code without location access. A saved city overrides the device location until you select **Use current location**. In **Customize**, switch units or turn off **Show weather** to stop updates without losing settings.
+
+Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse shows current details and requests a seven-day forecast for the board location only when opened.
+
+This starter uses a personal key, not a shared production secret. Requests include the app package (`com.unxmaster.homepulse`) and signing certificate fingerprint. Before distribution, [verify Android key restrictions](https://developers.google.com/maps/api-security-best-practices) with the actual signing certificate and endpoints. For a shared key, use an authenticated server proxy instead of distributing it to clients.
 
 ## Optional screen saver
 
@@ -33,6 +40,4 @@ On supported devices, search Android Settings for **Screen saver**, select **Hom
 
 The single Kotlin/Compose module uses a ViewModel, lifecycle-aware Flow collection and Preferences DataStore. Settings, memo and photo references are saved locally. Photos are not copied: if an original is removed or its provider revokes access, the board falls back to the scene for that slide. Pick the photos again to restore access. Screen saver availability and activation rules depend on the device.
 
-For weather, [Open-Meteo](https://open-meteo.com/) receives search terms and either the selected city's coordinates or, with permission, approximate device coordinates. HomePulse saves the chosen city locally, not device coordinates. It requests neither precise nor background location. While visible the board refreshes conditions every 15 minutes, retrying after a minute if unavailable. If Android cannot provide a fix, choose a city instead. The rest of the board works offline.
-
-Weather data by Open-Meteo and location data by [GeoNames](https://www.geonames.org/) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Temperatures are converted and rounded, and weather codes are summarized. The free API is for [non-commercial use](https://open-meteo.com/en/terms).
+Android's Geocoder handles city searches and may not be available on every device. Google Weather receives the selected city's coordinates or, with permission, approximate device coordinates. HomePulse saves the chosen city locally, not device fixes or forecasts. It requests neither precise nor background location. While visible, the board refreshes conditions every 15 minutes, retries transient failures after one minute and backs off for an hour on rate limits. The rest of the board works offline.

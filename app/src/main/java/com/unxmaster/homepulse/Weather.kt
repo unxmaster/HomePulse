@@ -1,13 +1,11 @@
 package com.unxmaster.homepulse
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,9 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,37 +39,26 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import java.io.IOException
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
 import com.unxmaster.homepulse.BoardSize as Dimens
 
-private const val ProviderUrl = "https://open-meteo.com/"
+private val ApiKeyFormat = Regex("[a-zA-Z0-9_-]+")
 
-private fun condition(code: Int, daytime: Boolean = true) = when (code) {
-    0 -> if (daytime) R.string.sunny else R.string.clear_night
-    1 -> R.string.mostly_clear
-    2 -> R.string.partly_cloudy
-    3 -> R.string.overcast
-    45, 48 -> R.string.fog
-    51, 53, 55 -> R.string.drizzle
-    56, 57, 66, 67 -> R.string.freezing_rain
-    61, 63, 65 -> R.string.rain
-    71, 73, 75, 77, 85, 86 -> R.string.snow
-    80, 81, 82 -> R.string.showers
-    95, 96, 99 -> R.string.thunderstorm
-    else -> R.string.weather
-}
-
-private fun weatherIcon(code: Int, daytime: Boolean = true) = when (code) {
-    0, 1 -> if (daytime) R.drawable.ic_sun else R.drawable.ic_moon
-    2 -> if (daytime) R.drawable.ic_weather else R.drawable.ic_cloud
-    3, 45, 48 -> R.drawable.ic_cloud
-    71, 73, 75, 77, 85, 86 -> R.drawable.ic_snow
-    95, 96, 99 -> R.drawable.ic_storm
-    in 51..82 -> R.drawable.ic_rain
+private fun weatherIcon(type: String, daytime: Boolean = true) = when {
+    type == "CLEAR" || type == "MOSTLY_CLEAR" -> if (daytime) R.drawable.ic_sun else R.drawable.ic_moon
+    type == "PARTLY_CLOUDY" -> if (daytime) R.drawable.ic_weather else R.drawable.ic_cloud
+    "THUNDER" in type -> R.drawable.ic_storm
+    "SNOW" in type || "HAIL" in type -> R.drawable.ic_snow
+    "RAIN" in type || "SHOWER" in type -> R.drawable.ic_rain
+    "CLOUD" in type || "FOG" in type -> R.drawable.ic_cloud
     else -> R.drawable.ic_weather
 }
 
@@ -90,18 +74,22 @@ fun WeatherReadout(
     val current = (weather as? Weather.Current)?.takeIf { it.city == city }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val setup = weather == Weather.PermissionRequired || weather == Weather.LocationUnavailable
+    val setup = when (weather) {
+        Weather.KeyRequired, Weather.KeyRejected, Weather.QuotaExceeded,
+        Weather.PermissionRequired, Weather.LocationUnavailable -> true
+        else -> false
+    }
     val action = if (onClick == null) Modifier else Modifier.clickable(
         role = Role.Button, onClickLabel = if (setup) null else stringResource(R.string.open_weather), onClick = onClick,
     )
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(action, verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
         Row(
-            Modifier.weight(1f, fill = false).then(action).heightIn(min = Dimens.touch),
+            Modifier.heightIn(min = Dimens.touch),
             horizontalArrangement = Arrangement.spacedBy(if (compact) Dimens.small else Dimens.regular),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painterResource(current?.let { weatherIcon(it.code, it.daytime) } ?: R.drawable.ic_weather),
+                painterResource(current?.let { weatherIcon(it.condition.type, it.daytime) } ?: R.drawable.ic_weather),
                 contentDescription = null, tint = colors.primary,
                 modifier = Modifier.size(if (compact) Dimens.generous else Dimens.touch),
             )
@@ -114,12 +102,14 @@ fun WeatherReadout(
             }
             Column(Modifier.weight(1f, fill = false)) {
                 Text(
-                    stringResource(
-                        when {
-                            current != null -> condition(current.code, current.daytime)
-                            weather == Weather.PermissionRequired -> R.string.enable_weather
-                            weather == Weather.LocationUnavailable -> R.string.location_unavailable
-                            weather == Weather.Unavailable -> R.string.weather_unavailable
+                    current?.condition?.description ?: stringResource(
+                        when (weather) {
+                            Weather.KeyRequired -> R.string.setup_google_weather
+                            Weather.KeyRejected -> R.string.check_weather_key
+                            Weather.QuotaExceeded -> R.string.weather_quota
+                            Weather.PermissionRequired -> R.string.enable_weather
+                            Weather.LocationUnavailable -> R.string.location_unavailable
+                            Weather.Unavailable -> R.string.weather_unavailable
                             else -> R.string.weather_loading
                         },
                     ),
@@ -127,30 +117,24 @@ fun WeatherReadout(
                     color = colors.onSurface, maxLines = if (setup) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (!setup) {
-                    Text(
-                        city?.name ?: stringResource(R.string.nearby),
-                        style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
-                        color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            city?.name ?: stringResource(R.string.nearby),
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
+                            color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (current != null) {
+                            Text(
+                                stringResource(R.string.google_maps_credit),
+                                style = type.bodySmall.copy(shadow = shadow), color = colors.onSurface,
+                            )
+                        }
+                    }
                 }
             }
         }
-        if (current != null && onClick != null) {
-            val uriHandler = LocalUriHandler.current
-            val context = LocalContext.current
-            IconButton(onClick = {
-                try {
-                    uriHandler.openUri(ProviderUrl)
-                } catch (_: IllegalArgumentException) {
-                    Toast.makeText(context, R.string.weather_source_no_browser, Toast.LENGTH_LONG).show()
-                }
-            }) {
-                Icon(
-                    painterResource(R.drawable.ic_info), stringResource(R.string.weather_source),
-                    modifier = Modifier.size(Dimens.regular), tint = colors.onSurfaceVariant,
-                )
-            }
-        }
+        if (current != null) WeatherCredits(current.timeZone, shadow, showMapsName = false)
     }
 }
 
@@ -161,7 +145,12 @@ private fun temperature(celsius: Double, fahrenheit: Boolean) = stringResource(
 )
 
 @Composable
-fun ForecastDialog(settings: BoardSettings, weather: Weather, onDismiss: () -> Unit) {
+fun ForecastDialog(
+    settings: BoardSettings,
+    weather: Weather,
+    load: suspend (Coordinates) -> List<ForecastDay>,
+    onDismiss: () -> Unit,
+) {
     val current = (weather as? Weather.Current)?.takeIf { it.city == settings.city }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -172,8 +161,8 @@ fun ForecastDialog(settings: BoardSettings, weather: Weather, onDismiss: () -> U
                 verticalArrangement = Arrangement.spacedBy(Dimens.gap),
             ) {
                 if (current != null) {
-                    Forecast(current, settings.fahrenheit)
-                    WeatherCredits()
+                    Forecast(current, settings.fahrenheit, load)
+                    WeatherCredits(current.timeZone)
                 } else {
                     Text(stringResource(if (weather == Weather.Loading) R.string.weather_loading else R.string.weather_unavailable))
                 }
@@ -184,7 +173,16 @@ fun ForecastDialog(settings: BoardSettings, weather: Weather, onDismiss: () -> U
 }
 
 @Composable
-private fun Forecast(current: Weather.Current, fahrenheit: Boolean) {
+private fun Forecast(current: Weather.Current, fahrenheit: Boolean, load: suspend (Coordinates) -> List<ForecastDay>) {
+    var days by remember(current.coordinates) { mutableStateOf<List<ForecastDay>?>(null) }
+    var failed by remember(current.coordinates) { mutableStateOf(false) }
+    LaunchedEffect(current.coordinates) {
+        try {
+            days = load(current.coordinates)
+        } catch (_: IOException) {
+            failed = true
+        }
+    }
     val type = MaterialTheme.typography
     val accent = MaterialTheme.colorScheme.primary
     Row(
@@ -192,34 +190,34 @@ private fun Forecast(current: Weather.Current, fahrenheit: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painterResource(weatherIcon(current.code, current.daytime)), contentDescription = null,
+            painterResource(weatherIcon(current.condition.type, current.daytime)), contentDescription = null,
             modifier = Modifier.size(Dimens.brand), tint = accent,
         )
         Text(temperature(current.celsius, fahrenheit), style = type.headlineLarge, color = accent)
-        Text(stringResource(condition(current.code, current.daytime)), style = type.titleMedium)
+        Text(current.condition.description, style = type.titleMedium)
     }
     val details = current.details
-    if (details == null) {
-        Text(stringResource(R.string.forecast_unavailable))
-        return
-    }
-    val wind = if (fahrenheit) stringResource(R.string.wind_mph, (details.windKph / 1.609344).roundToInt())
-    else stringResource(R.string.wind_kph, details.windKph.roundToInt())
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
-        Text(stringResource(R.string.feels_like, temperature(details.feelsLike, fahrenheit)))
-        Text(stringResource(R.string.humidity, details.humidity))
-        Text(wind)
+        details.feelsLike?.let { Text(stringResource(R.string.feels_like, temperature(it, fahrenheit))) }
+        details.humidity?.let { Text(stringResource(R.string.humidity, it)) }
+        details.windKph?.let {
+            val wind = if (fahrenheit) stringResource(R.string.wind_mph, (it / 1.609344).roundToInt())
+            else stringResource(R.string.wind_kph, it.roundToInt())
+            Text(wind)
+        }
     }
     HorizontalDivider()
     val locale = LocalConfiguration.current.locales[0]
     Text(stringResource(R.string.daily_forecast), style = type.titleMedium)
-    details.days.forEachIndexed { index, day ->
+    if (failed) Text(stringResource(R.string.forecast_unavailable))
+    else if (days == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+    days?.forEachIndexed { index, day ->
         Row(
             Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painterResource(weatherIcon(day.code)), stringResource(condition(day.code)),
+                painterResource(weatherIcon(day.condition.type)), day.condition.description,
                 modifier = Modifier.size(Dimens.icon), tint = accent,
             )
             Text(
@@ -233,18 +231,68 @@ private fun Forecast(current: Weather.Current, fahrenheit: Boolean) {
 }
 
 @Composable
-fun WeatherCredits() {
+private fun WeatherCredits(timeZone: String, shadow: Shadow? = null, showMapsName: Boolean = true) {
+    val style = MaterialTheme.typography.bodySmall.copy(shadow = shadow, color = MaterialTheme.colorScheme.onSurface)
     Text(
-        buildAnnotatedString {
-            withLink(LinkAnnotation.Url(ProviderUrl)) { append(stringResource(R.string.weather_provider)) }
-            append(" · ")
-            withLink(LinkAnnotation.Url("https://www.geonames.org/")) { append(stringResource(R.string.city_provider)) }
-            append(" · ")
-            withLink(LinkAnnotation.Url("https://creativecommons.org/licenses/by/4.0/")) {
-                append(stringResource(R.string.weather_license))
+        stringResource(R.string.weather_source) + if (showMapsName) stringResource(R.string.google_maps_credit) else "",
+        style = style,
+    )
+    when (timeZone) {
+        "Asia/Tokyo" -> Text(buildAnnotatedString {
+            withLink(LinkAnnotation.Url("https://jp.weathernews.com/")) { append(stringResource(R.string.weather_japan)) }
+        }, style = style)
+        "Asia/Seoul" -> Text(buildAnnotatedString {
+            withLink(LinkAnnotation.Url("https://kr.weathernews.com/")) { append(stringResource(R.string.weather_korea)) }
+        }, style = style)
+    }
+}
+
+@Composable
+fun WeatherKeyDialog(weather: Weather, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
+    // Never put the key in saved instance state or read an existing value back into the editor.
+    var draft by remember { mutableStateOf("") }
+    val valid = ApiKeyFormat.matches(draft)
+    AlertDialog(
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.google_weather_key)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Dimens.gap),
+            ) {
+                if (weather == Weather.KeyRejected || weather == Weather.QuotaExceeded) {
+                    Text(
+                        stringResource(if (weather == Weather.KeyRejected) R.string.weather_key_rejected else R.string.weather_quota),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Text(stringResource(R.string.weather_key_help))
+                Text(buildAnnotatedString {
+                    withLink(LinkAnnotation.Url("https://developers.google.com/maps/documentation/weather/get-api-key")) {
+                        append(stringResource(R.string.weather_key_instructions))
+                    }
+                }, color = MaterialTheme.colorScheme.primary)
+                OutlinedTextField(
+                    draft, onValueChange = { draft = it.trim() }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.api_key)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    isError = draft.isNotEmpty() && !valid,
+                )
+                if (draft.isNotEmpty() && !valid) {
+                    Text(stringResource(R.string.weather_key_invalid), color = MaterialTheme.colorScheme.error)
+                }
+                if (weather != Weather.KeyRequired && weather != Weather.Loading) {
+                    TextButton({ onSave(null) }) { Text(stringResource(R.string.remove_weather_key)) }
+                }
             }
         },
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
+        confirmButton = {
+            Button({ onSave(draft) }, enabled = valid) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -327,7 +375,6 @@ fun CityDialog(search: suspend (String) -> List<City>, onSelect: (City) -> Unit,
                     }
                 }
                 Text(stringResource(R.string.weather_privacy), style = MaterialTheme.typography.bodySmall)
-                WeatherCredits()
             }
         },
         confirmButton = {

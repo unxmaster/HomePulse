@@ -28,7 +28,7 @@ Only the foreground board keeps the display awake while charging. Opening an edi
 2. Tap **Set up Google Weather** below the clock or **Customize → Google Weather API key**. Enter your key on the device and save. Use the same dialog to replace or remove it. HomePulse encrypts the key using Android Keystore; never put a key in source control or the APK.
 3. Allow approximate location for local weather, or **Choose city** to search by city or postal code without location access. A saved city overrides the device location until you select **Use current location**. In **Customize**, switch units or turn off **Show weather** to stop updates without losing settings.
 
-Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse shows current details and requests a seven-day forecast for the board location only when opened.
+Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse opens **Daily** with seven days of highs and lows. Switch to **Hourly** for the next 24 hours in the board location's local time. Each tab loads on demand and reuses its results while the window stays open.
 
 This starter uses a personal key, not a shared production secret. Requests include the app package (`com.unxmaster.homepulse`) and signing certificate fingerprint. Before distribution, [verify Android key restrictions](https://developers.google.com/maps/api-security-best-practices) with the actual signing certificate and endpoints. For a shared key, use an authenticated server proxy instead of distributing it to clients.
 

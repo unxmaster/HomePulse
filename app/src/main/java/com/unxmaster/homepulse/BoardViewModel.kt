@@ -79,8 +79,9 @@ class BoardViewModel(
 
     suspend fun searchCities(query: String) = deviceLocation.searchCities(query)
 
-    suspend fun forecast(coordinates: Coordinates) = googleWeather.repositories.first()?.forecast(coordinates)
-        ?: throw IOException("Google Weather is not configured")
+    suspend fun forecast(coordinates: Coordinates, period: ForecastPeriod) =
+        googleWeather.repositories.first()?.forecast(coordinates, period)
+            ?: throw IOException("Google Weather is not configured")
 
     fun saveWeatherKey(key: String?) = save { googleWeather.saveKey(key) }
 

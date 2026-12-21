@@ -1,11 +1,15 @@
 package com.unxmaster.homepulse
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -13,24 +17,30 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,9 +53,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import java.io.IOException
+import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
 import com.unxmaster.homepulse.BoardSize as Dimens
@@ -148,24 +160,32 @@ private fun temperature(celsius: Double, fahrenheit: Boolean) = stringResource(
 fun ForecastDialog(
     settings: BoardSettings,
     weather: Weather,
-    load: suspend (Coordinates) -> List<ForecastDay>,
+    load: suspend (Coordinates, ForecastPeriod) -> List<ForecastEntry>,
     onDismiss: () -> Unit,
 ) {
     val current = (weather as? Weather.Current)?.takeIf { it.city == settings.city }
+    val (period, selectPeriod) = rememberSaveable { mutableStateOf(ForecastPeriod.Daily) }
+    val forecasts = remember(current?.coordinates) { mutableStateMapOf<ForecastPeriod, List<ForecastEntry>>() }
+    var failed by remember(current?.coordinates, period) { mutableStateOf(false) }
+    LaunchedEffect(current?.coordinates, period, failed) {
+        if (current == null || failed || period in forecasts) return@LaunchedEffect
+        try {
+            forecasts[period] = load(current.coordinates, period)
+        } catch (_: IOException) {
+            failed = true
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(settings.city?.label ?: stringResource(R.string.current_location)) },
         text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Dimens.gap),
-            ) {
-                if (current != null) {
-                    Forecast(current, settings.fahrenheit, load)
-                    WeatherCredits(current.timeZone)
-                } else {
-                    Text(stringResource(if (weather == Weather.Loading) R.string.weather_loading else R.string.weather_unavailable))
-                }
+            if (current != null) {
+                ForecastPanel(
+                    current, settings, period, forecasts[period], failed,
+                    onSelect = selectPeriod, onRetry = { failed = false },
+                )
+            } else {
+                Text(stringResource(if (weather == Weather.Loading) R.string.weather_loading else R.string.weather_unavailable))
             }
         },
         confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.done)) } },
@@ -173,16 +193,54 @@ fun ForecastDialog(
 }
 
 @Composable
-private fun Forecast(current: Weather.Current, fahrenheit: Boolean, load: suspend (Coordinates) -> List<ForecastDay>) {
-    var days by remember(current.coordinates) { mutableStateOf<List<ForecastDay>?>(null) }
-    var failed by remember(current.coordinates) { mutableStateOf(false) }
-    LaunchedEffect(current.coordinates) {
-        try {
-            days = load(current.coordinates)
-        } catch (_: IOException) {
-            failed = true
+private fun ForecastPanel(
+    current: Weather.Current,
+    settings: BoardSettings,
+    period: ForecastPeriod,
+    entries: List<ForecastEntry>?,
+    failed: Boolean,
+    onSelect: (ForecastPeriod) -> Unit,
+    onRetry: () -> Unit,
+) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Dimens.gap),
+    ) {
+        CurrentConditions(current, settings.fahrenheit)
+        PrimaryTabRow(selectedTabIndex = period.ordinal, containerColor = Color.Transparent) {
+            ForecastPeriod.entries.forEach { option ->
+                val label = when (option) {
+                    ForecastPeriod.Daily -> R.string.daily
+                    ForecastPeriod.Hourly -> R.string.hourly
+                }
+                Tab(
+                    selected = option == period, onClick = { onSelect(option) },
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = { Text(stringResource(label)) },
+                )
+            }
         }
+        Text(
+            stringResource(if (period == ForecastPeriod.Daily) R.string.daily_forecast else R.string.hourly_forecast),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Box(Modifier.fillMaxWidth().height(Dimens.forecastHeight)) {
+            when {
+                failed -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.forecast_unavailable))
+                    TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+                }
+                entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                else -> key(period) { ForecastRows(entries, settings) }
+            }
+        }
+        WeatherCredits(current.timeZone)
     }
+}
+
+@Composable
+private fun CurrentConditions(current: Weather.Current, fahrenheit: Boolean) {
     val type = MaterialTheme.typography
     val accent = MaterialTheme.colorScheme.primary
     Row(
@@ -206,26 +264,84 @@ private fun Forecast(current: Weather.Current, fahrenheit: Boolean, load: suspen
             Text(wind)
         }
     }
-    HorizontalDivider()
+}
+
+@Composable
+private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings) {
     val locale = LocalConfiguration.current.locales[0]
-    Text(stringResource(R.string.daily_forecast), style = type.titleMedium)
-    if (failed) Text(stringResource(R.string.forecast_unavailable))
-    else if (days == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-    days?.forEachIndexed { index, day ->
-        Row(
-            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(weatherIcon(day.condition.type)), day.condition.description,
-                modifier = Modifier.size(Dimens.icon), tint = accent,
-            )
-            Text(
-                if (index == 0) stringResource(R.string.today) else day.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
-                modifier = Modifier.weight(1f),
-            )
-            Text(temperature(day.high, fahrenheit), fontWeight = FontWeight.Medium)
-            Text(temperature(day.low, fahrenheit), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val system24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(Dimens.gap),
+    ) {
+        entries.forEachIndexed { index, entry ->
+            Row(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painterResource(weatherIcon(entry.condition.type, entry !is ForecastHour || entry.daytime)),
+                    contentDescription = if (entry is ForecastDay) entry.condition.description else null,
+                    modifier = Modifier.size(Dimens.icon), tint = colors.primary,
+                )
+                when (entry) {
+                    is ForecastDay -> {
+                        Text(
+                            if (index == 0) stringResource(R.string.today)
+                            else entry.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(temperature(entry.high, settings.fahrenheit), fontWeight = FontWeight.Medium)
+                        Text(temperature(entry.low, settings.fahrenheit), color = colors.onSurfaceVariant)
+                    }
+                    is ForecastHour -> {
+                        val clock = entry.time.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
+                        val weekday = entry.time.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                        Text(listOfNotNull(weekday, clock.digits, clock.period).joinToString(" "), Modifier.weight(1f))
+                        Text(
+                            entry.condition.description, Modifier.weight(1f),
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,
+                        )
+                        Text(temperature(entry.celsius, settings.fahrenheit), fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "Daily", widthDp = 360)
+@Composable
+fun DailyForecastPreview() = ForecastPreview(ForecastPeriod.Daily)
+
+@Preview(name = "Hourly", widthDp = 360)
+@Composable
+fun HourlyForecastPreview() = ForecastPreview(ForecastPeriod.Hourly)
+
+@Composable
+private fun ForecastPreview(period: ForecastPeriod) {
+    val date = LocalDate.of(2026, 12, 31)
+    val clear = Condition("CLEAR", "Clear")
+    val cloudy = Condition("CLOUDY", "Cloudy")
+    val current = Weather.Current(
+        null, Coordinates(48.85, 2.35), 7.0, clear, false, "Europe/Paris", WeatherDetails(5.0, 78, 12.0),
+    )
+    val entries = when (period) {
+        ForecastPeriod.Daily -> List(7) {
+            ForecastDay(date.plusDays(it.toLong()), if (it in 2..4) cloudy else clear, 2.0 + it, 8.0 + it)
+        }
+        ForecastPeriod.Hourly -> List(24) {
+            val time = date.atTime(21, 0).plusHours(it.toLong())
+            ForecastHour(time, if (it < 3) clear else cloudy, 7.0 - it.coerceAtMost(4), time.hour in 8..16)
+        }
+    }
+    HomePulseTheme {
+        Surface {
+            Column(Modifier.padding(Dimens.large)) {
+                val settings = BoardSettings(clockMode = ClockMode.Twelve, fahrenheit = false)
+                ForecastPanel(current, settings, period, entries, false, {}, {})
+            }
         }
     }
 }

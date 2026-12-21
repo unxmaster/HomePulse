@@ -89,7 +89,10 @@
     <string name="humidity">Humidity: %1$d%%</string>
     <string name="wind_kph">Wind: %1$d km/h</string>
     <string name="wind_mph">Wind: %1$d mph</string>
-    <string name="daily_forecast">Daily forecast · High / Low</string>
+    <string name="daily">Daily</string>
+    <string name="hourly">Hourly</string>
+    <string name="daily_forecast">High / Low</string>
+    <string name="hourly_forecast">Next 24 hours · Local time</string>
     <string name="today">Today</string>
     <string name="weather_privacy">Your device’s location service handles this search. Google Weather receives the selected city’s coordinates instead of your device location.</string>
 </resources>

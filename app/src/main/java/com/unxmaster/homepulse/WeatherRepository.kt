@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
@@ -17,8 +18,24 @@ data class City(val label: String, val latitude: Double, val longitude: Double) 
 
 data class Coordinates(val latitude: Double, val longitude: Double)
 data class Condition(val type: String, val description: String)
-data class ForecastDay(val date: LocalDate, val condition: Condition, val low: Double, val high: Double)
 data class WeatherDetails(val feelsLike: Double? = null, val humidity: Int? = null, val windKph: Double? = null)
+
+enum class ForecastPeriod(val unit: String, val count: Int, val field: String) {
+    Daily("days", 7, "forecastDays"),
+    Hourly("hours", 24, "forecastHours"),
+}
+
+sealed interface ForecastEntry {
+    val condition: Condition
+}
+
+data class ForecastDay(
+    val date: LocalDate, override val condition: Condition, val low: Double, val high: Double,
+) : ForecastEntry
+
+data class ForecastHour(
+    val time: LocalDateTime, override val condition: Condition, val celsius: Double, val daytime: Boolean,
+) : ForecastEntry
 
 fun Double.degrees(fahrenheit: Boolean) = (if (fahrenheit) this * 1.8 + 32 else this).roundToInt()
 
@@ -91,26 +108,42 @@ class WeatherRepository(private val fetch: suspend (String) -> String) {
         Weather.Unavailable
     }
 
-    suspend fun forecast(coordinates: Coordinates): List<ForecastDay> {
+    suspend fun forecast(coordinates: Coordinates, period: ForecastPeriod): List<ForecastEntry> {
         try {
-            val days = lookup("forecast/days", coordinates, "&days=7&pageSize=7").getJSONArray("forecastDays")
-            if (days.length() == 0) throw IOException("No forecast available")
-            return List(days.length()) { index ->
-                val day = days.getJSONObject(index)
-                val date = day.getJSONObject("displayDate")
-                val period = day.optJSONObject("fullDayForecast") ?: day.optJSONObject("daytimeForecast")
-                    ?: day.getJSONObject("nighttimeForecast")
-                ForecastDay(
-                    LocalDate.of(date.getInt("year"), date.getInt("month"), date.getInt("day")),
-                    period.condition(), day.getJSONObject("minTemperature").celsius(),
-                    day.getJSONObject("maxTemperature").celsius(),
-                )
+            val options = "&${period.unit}=${period.count}&pageSize=${period.count}"
+            val entries = lookup("forecast/${period.unit}", coordinates, options).getJSONArray(period.field)
+            if (entries.length() == 0) throw IOException("No forecast available")
+            return List(entries.length()) { index ->
+                val entry = entries.getJSONObject(index)
+                when (period) {
+                    ForecastPeriod.Daily -> entry.forecastDay()
+                    ForecastPeriod.Hourly -> entry.forecastHour()
+                }
             }
         } catch (error: JSONException) {
             throw IOException("Invalid Google Weather forecast", error)
         } catch (error: DateTimeException) {
             throw IOException("Invalid forecast date", error)
         }
+    }
+
+    private fun JSONObject.date() = LocalDate.of(getInt("year"), getInt("month"), getInt("day"))
+
+    private fun JSONObject.forecastDay(): ForecastDay {
+        val period = optJSONObject("fullDayForecast") ?: optJSONObject("daytimeForecast")
+            ?: getJSONObject("nighttimeForecast")
+        return ForecastDay(
+            getJSONObject("displayDate").date(), period.condition(),
+            getJSONObject("minTemperature").celsius(), getJSONObject("maxTemperature").celsius(),
+        )
+    }
+
+    private fun JSONObject.forecastHour(): ForecastHour {
+        // Google supplies local civil time and can omit zero-valued fields at midnight.
+        val time = getJSONObject("displayDateTime").run {
+            date().atTime(if (has("hours")) getInt("hours") else 0, if (has("minutes")) getInt("minutes") else 0)
+        }
+        return ForecastHour(time, condition(), getJSONObject("temperature").celsius(), getBoolean("isDaytime"))
     }
 
     private suspend fun lookup(endpoint: String, point: Coordinates, options: String = ""): JSONObject {

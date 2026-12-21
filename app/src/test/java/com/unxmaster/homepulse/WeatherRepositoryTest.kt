@@ -37,6 +37,16 @@ class WeatherRepositoryTest {
              "minTemperature":{"degrees":-1,"unit":"CELSIUS"},"maxTemperature":{"degrees":6,"unit":"CELSIUS"}}
         ]
     }"""
+    private val hourly = """{
+        "forecastHours":[
+            {"displayDateTime":{"year":2026,"month":12,"day":31,"hours":23,"utcOffset":"3600s"},
+             "weatherCondition":{"type":"RAIN","description":{"text":"Pluie"}},
+             "isDaytime":false,"temperature":{"degrees":7.4,"unit":"CELSIUS"}},
+            {"displayDateTime":{"year":2027,"month":1,"day":1,"utcOffset":"3600s"},
+             "weatherCondition":{"type":"CLEAR","description":{"text":"Clear"}},
+             "isDaytime":false,"temperature":{"degrees":0,"unit":"CELSIUS"}}
+        ]
+    }"""
 
     @Test
     fun `missing optional details do not hide current conditions or invent zero measurements`() = runTest {
@@ -74,9 +84,38 @@ class WeatherRepositoryTest {
             ForecastDay(LocalDate.of(2026, 12, 31), current.condition, 2.0, 8.0),
             ForecastDay(LocalDate.of(2027, 1, 1), Condition("CLEAR", "Sunny"), -1.0, 6.0),
         )
-        assertEquals(days, repository.forecast(current.coordinates))
+        assertEquals(days, repository.forecast(current.coordinates, ForecastPeriod.Daily))
         val fullDay = WeatherRepository { forecast.replace("daytimeForecast", "fullDayForecast") }
-        assertEquals(days, fullDay.forecast(current.coordinates))
+        assertEquals(days, fullDay.forecast(current.coordinates, ForecastPeriod.Daily))
+    }
+
+    @Test
+    fun `hourly requests one day for the displayed location and keeps local midnight in order`() = runTest {
+        val repository = WeatherRepository { url ->
+            assertTrue(url.startsWith("https://weather.googleapis.com/v1/forecast/hours:lookup?"))
+            assertTrue(url.contains("location.latitude=48.85&location.longitude=2.35&unitsSystem=METRIC"))
+            assertTrue(url.contains("hours=24&pageSize=24"))
+            assertFalse(url.contains("key="))
+            hourly
+        }
+        val date = LocalDate.of(2026, 12, 31)
+        assertEquals(
+            listOf(
+                ForecastHour(date.atTime(23, 0), current.condition, 7.4, false),
+                ForecastHour(date.plusDays(1).atStartOfDay(), Condition("CLEAR", "Clear"), 0.0, false),
+            ),
+            repository.forecast(current.coordinates, ForecastPeriod.Hourly),
+        )
+    }
+
+    @Test
+    fun `empty or invalid hours do not prevent loading the daily tab`() = runTest {
+        for (broken in listOf("""{"forecastHours":[]}""", hourly.replace(":23,", ":25,"), hourly.replace("7.4", "null"))) {
+            val repository = WeatherRepository { url -> if ("forecast/hours" in url) broken else forecast }
+            val error = runCatching { repository.forecast(paris, ForecastPeriod.Hourly) }.exceptionOrNull()
+            assertTrue(error is IOException)
+            assertEquals(2, repository.forecast(paris, ForecastPeriod.Daily).size)
+        }
     }
 
     @Test
@@ -84,7 +123,7 @@ class WeatherRepositoryTest {
         for (broken in listOf(forecast.replace("-1,", "null,"), forecast.replace(":31}", ":32}"))) {
             val repository = WeatherRepository { url -> if ("forecast/days" in url) broken else rain }
             assertEquals(current, repository.current(city).first { it != Weather.Loading })
-            val error = runCatching { repository.forecast(current.coordinates) }.exceptionOrNull()
+            val error = runCatching { repository.forecast(current.coordinates, ForecastPeriod.Daily) }.exceptionOrNull()
             assertTrue(error is IOException)
         }
     }

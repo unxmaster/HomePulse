@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.net.toUri
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -19,8 +20,38 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import java.security.ProviderException
 
-val Context.boardStore by preferencesDataStore("board")
+val Context.boardStore by preferencesDataStore("board", produceMigrations = { listOf(RemoveWeatherCredential) })
+
+internal object RemoveWeatherCredential : DataMigration<Preferences> {
+    private val credential = stringPreferencesKey("google_weather_credential")
+
+    override suspend fun shouldMigrate(currentData: Preferences) = credential in currentData
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply { remove(credential) }
+
+    override suspend fun cleanUp() {
+        // The encrypted preference is gone. A keystore failure must not block the board.
+        try {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry("homepulse.google.weather")
+            }
+        } catch (error: GeneralSecurityException) {
+            Log.w("HomePulse", "Could not remove obsolete weather key", error)
+        } catch (error: SecurityException) {
+            Log.w("HomePulse", "Weather keystore access denied", error)
+        } catch (error: ProviderException) {
+            Log.w("HomePulse", "Weather keystore unavailable", error)
+        } catch (error: IOException) {
+            Log.w("HomePulse", "Could not load weather keystore", error)
+        }
+    }
+}
 
 interface PhotoAccess {
     fun retain(photo: String)

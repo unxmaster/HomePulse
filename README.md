@@ -1,6 +1,6 @@
 # HomePulse
 
-HomePulse turns a tablet or phone into a full-screen clock, photo frame, memo board and optional weather display. The board needs no account or photo library grant. Weather requires a Google Weather API key. The default background is an original landscape drawn in Compose.
+HomePulse turns a tablet or phone into a full-screen clock, photo frame, memo board and optional weather display. No account, API key or photo library grant is needed. The default background is an original landscape drawn in Compose.
 
 ## Build
 
@@ -12,7 +12,7 @@ For command-line builds, point `JAVA_HOME` at a compatible JDK (17 or the Androi
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\apk\debug\app-debug.apk`. The JVM tests cover clock and slideshow timing, saved preferences, photo grants, weather updates, forecasts and error recovery. No key is needed to build or run tests.
+On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\apk\debug\app-debug.apk`. The JVM tests cover clock and slideshow timing, saved preferences, photo grants, weather updates, forecasts and error recovery.
 
 ## Use the board
 
@@ -22,15 +22,13 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 
 Only the foreground board keeps the display awake while charging. Opening an editor, leaving the app or disconnecting power restores normal timeout behavior. Swipe from the edge to reveal Android's system bars.
 
-## Google Weather
+## Weather
 
-1. For testing, eligible personal Google accounts can get a [Maps Demo Key](https://developers.google.com/maps/documentation/weather/demo-key) at no cost (100 requests per API per day). For regular use, [enable the Weather API and billing](https://developers.google.com/maps/documentation/weather/get-api-key) in Google Cloud. Restrict the key to the Weather API and set quotas.
-2. Tap **Set up Google Weather** below the clock or **Customize → Google Weather API key**. Enter your key on the device and save. Use the same dialog to replace or remove it. HomePulse encrypts the key using Android Keystore; never put a key in source control or the APK.
-3. Allow approximate location for local weather, or **Choose city** to search by city or postal code without location access. A saved city overrides the device location until you select **Use current location**. In **Customize**, switch units or turn off **Show weather** to stop updates without losing settings.
+Allow approximate location for local weather, or **Choose city** to search by city or postal code without location access. A saved city overrides the device location until you select **Use current location**. In **Customize**, switch units or turn off **Show weather** to stop updates without losing settings.
 
 Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse opens **Daily** with seven days of highs and lows. Switch to **Hourly** for the next 24 hours in the board location's local time. Each tab loads on demand and reuses its results while the window stays open.
 
-This starter uses a personal key, not a shared production secret. Requests include the app package (`com.unxmaster.homepulse`) and signing certificate fingerprint. Before distribution, [verify Android key restrictions](https://developers.google.com/maps/api-security-best-practices) with the actual signing certificate and endpoints. For a shared key, use an authenticated server proxy instead of distributing it to clients.
+Current, daily and hourly requests use [Open-Meteo](https://open-meteo.com/) with `models=best_match` and `timezone=auto`. Weather data and [GeoNames](https://www.geonames.org/) city data are provided under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HomePulse formats conditions, rounds readings and converts units for display. The free API is for [non-commercial use](https://open-meteo.com/en/terms) and has rate limits.
 
 ## Optional screen saver
 
@@ -40,4 +38,4 @@ On supported devices, search Android Settings for **Screen saver**, select **Hom
 
 The single Kotlin/Compose module uses a ViewModel, lifecycle-aware Flow collection and Preferences DataStore. Settings, memo and photo references are saved locally. Photos are not copied: if an original is removed or its provider revokes access, the board falls back to the scene for that slide. Pick the photos again to restore access. Screen saver availability and activation rules depend on the device.
 
-Android's Geocoder handles city searches and may not be available on every device. Google Weather receives the selected city's coordinates or, with permission, approximate device coordinates. HomePulse saves the chosen city locally, not device fixes or forecasts. It requests neither precise nor background location. While visible, the board refreshes conditions every 15 minutes, retries transient failures after one minute and backs off for an hour on rate limits. The rest of the board works offline.
+Open-Meteo receives submitted city searches and either the selected city's coordinates or, with permission, approximate device coordinates. HomePulse saves the chosen city locally, not device fixes or forecasts. It requests neither precise nor background location. While visible, the board refreshes conditions every 15 minutes, retries transient failures after one minute and backs off for an hour on rate limits. The rest of the board works offline.

@@ -1,6 +1,8 @@
 package com.unxmaster.homepulse
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -9,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -39,6 +42,19 @@ class BoardRepositoryTest {
         } finally {
             scope.coroutineContext.job.cancelAndJoin()
         }
+    }
+
+    @Test
+    fun `weather upgrade removes only the obsolete credential and runs once`() = runTest {
+        val memo = stringPreferencesKey("memo")
+        val city = stringPreferencesKey("city")
+        val old = preferencesOf(
+            memo to "Water plants", city to "Paris", stringPreferencesKey("google_weather_credential") to "obsolete",
+        )
+        assertTrue(RemoveWeatherCredential.shouldMigrate(old))
+        val migrated = RemoveWeatherCredential.migrate(old)
+        assertEquals(preferencesOf(memo to "Water plants", city to "Paris"), migrated)
+        assertFalse(RemoveWeatherCredential.shouldMigrate(migrated))
     }
 
     @Test

@@ -10,10 +10,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -28,12 +26,12 @@ sealed interface BoardState {
     data class Ready(val settings: BoardSettings) : BoardState
 }
 
-enum class SaveError { Storage, PhotoAccess, TooManyPhotos, WeatherKey }
+enum class SaveError { Storage, PhotoAccess, TooManyPhotos }
 
 class BoardViewModel(
     private val repository: BoardRepository,
     private val deviceLocation: DeviceLocation,
-    private val googleWeather: GoogleWeatherClient,
+    private val weatherRepository: WeatherRepository = WeatherRepository(),
 ) : ViewModel() {
     private val retry = Channel<Unit>(Channel.CONFLATED)
     val board = repository.settings
@@ -64,26 +62,15 @@ class BoardViewModel(
         .flatMapLatest { request ->
             if (request == null) return@flatMapLatest flowOf(Weather.Loading)
             val (city, access) = request
-            googleWeather.repositories.flatMapLatest { repository ->
-                when {
-                    repository == null -> flowOf(Weather.KeyRequired)
-                    access == LocationAccess.None -> repository.current(city)
-                    else -> repository.current(city) { deviceLocation.coordinates(cacheOnly = access == LocationAccess.CacheOnly) }
-                }
-            }.catch { error ->
-                if (error !is IOException) throw error
-                emit(Weather.Unavailable)
-            }
+            if (access == LocationAccess.None) weatherRepository.current(city)
+            else weatherRepository.current(city) { deviceLocation.coordinates(cacheOnly = access == LocationAccess.CacheOnly) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), Weather.Loading)
 
-    suspend fun searchCities(query: String) = deviceLocation.searchCities(query)
+    suspend fun searchCities(query: String) = weatherRepository.searchCities(query)
 
     suspend fun forecast(coordinates: Coordinates, period: ForecastPeriod) =
-        googleWeather.repositories.first()?.forecast(coordinates, period)
-            ?: throw IOException("Google Weather is not configured")
-
-    fun saveWeatherKey(key: String?) = save { googleWeather.saveKey(key) }
+        weatherRepository.forecast(coordinates, period)
 
     private val _saveError = MutableStateFlow<SaveError?>(null)
     val saveError = _saveError.asStateFlow()
@@ -108,8 +95,6 @@ class BoardViewModel(
         viewModelScope.launch {
             try {
                 action()
-            } catch (error: WeatherKeyException) {
-                _saveError.value = SaveError.WeatherKey
             } catch (error: IOException) {
                 _saveError.value = SaveError.Storage
             } catch (error: SecurityException) {
@@ -124,7 +109,7 @@ class BoardViewModel(
                 val app = checkNotNull(this[APPLICATION_KEY])
                 BoardViewModel(
                     BoardRepository(app.boardStore, PickerAccess(app.contentResolver)),
-                    DeviceLocation(app), GoogleWeatherClient(app),
+                    DeviceLocation(app),
                 )
             }
         }

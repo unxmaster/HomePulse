@@ -86,7 +86,6 @@ private fun HomePulse(viewModel: BoardViewModel) {
     val error by viewModel.saveError.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
     var choosingCity by rememberSaveable { mutableStateOf(false) }
-    var managingKey by rememberSaveable { mutableStateOf(false) }
     var showingForecast by rememberSaveable { mutableStateOf(false) }
     var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
     val context = LocalContext.current
@@ -128,7 +127,6 @@ private fun HomePulse(viewModel: BoardViewModel) {
         } else {
             val weather by viewModel.weather.collectAsStateWithLifecycle()
             val chooseCity = { choosingCity = true }
-            val manageKey = { managingKey = true }
             LaunchedEffect(weather, settings.locationExplained) {
                 if (weather == Weather.PermissionRequired && settings.showWeather && settings.city == null &&
                     !settings.locationExplained && !context.hasWeatherPermission()
@@ -141,7 +139,6 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 settings, weather,
                 BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }) {
                     when (weather) {
-                        Weather.KeyRequired, Weather.KeyRejected, Weather.QuotaExceeded -> manageKey()
                         Weather.PermissionRequired -> prompt = LocationPrompt.Explain
                         Weather.LocationUnavailable -> chooseCity()
                         else -> showingForecast = !context.openWeatherApp()
@@ -151,7 +148,6 @@ private fun HomePulse(viewModel: BoardViewModel) {
             when (editor) {
                 Editor.Customize -> CustomizeDialog(
                     settings, viewModel::update, pick, onClear = { viewModel.replacePhotos(emptyList()) },
-                    onManageKey = manageKey,
                     onChooseCity = chooseCity,
                     onUseCurrentLocation = if (settings.city != null || weather == Weather.PermissionRequired) {
                         ::useCurrentLocation
@@ -166,22 +162,12 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     },
                     onDismiss = { editor = null },
                 )
-                null -> if (error == null && !choosingCity && !managingKey && prompt == null && !showingForecast) {
+                null -> if (error == null && !choosingCity && prompt == null && !showingForecast) {
                     KeepAwakeWhileCharging()
                 }
             }
             if (showingForecast) {
                 ForecastDialog(settings, weather, viewModel::forecast, onDismiss = { showingForecast = false })
-            }
-            if (managingKey) {
-                WeatherKeyDialog(
-                    weather,
-                    onSave = { key ->
-                        viewModel.saveWeatherKey(key)
-                        managingKey = false
-                    },
-                    onDismiss = { managingKey = false },
-                )
             }
             prompt?.let { current ->
                 val denied = current == LocationPrompt.Denied
@@ -219,7 +205,6 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 SaveError.Storage -> stringResource(R.string.storage_error)
                 SaveError.PhotoAccess -> stringResource(R.string.photo_error)
                 SaveError.TooManyPhotos -> stringResource(R.string.photo_limit, MaxPhotos)
-                SaveError.WeatherKey -> stringResource(R.string.weather_key_error)
             }
             AlertDialog(
                 onDismissRequest = viewModel::dismissError,

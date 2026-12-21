@@ -48,7 +48,7 @@
     <string name="use_current_location">Use current location</string>
     <string name="local_weather">Local weather</string>
     <string name="enable_weather">Set up local weather</string>
-    <string name="location_reason">To show weather below the clock, HomePulse sends your approximate location to Google. You can choose a city instead without sharing your device location.</string>
+    <string name="location_reason">To show weather below the clock, HomePulse sends your approximate location to Open-Meteo. You can choose a city instead without sharing your device location.</string>
     <string name="location_denied">Location access is off</string>
     <string name="location_help">Choose a city without location access, or allow approximate location in Android app settings.</string>
     <string name="location_unavailable">Location unavailable · Choose city</string>
@@ -60,7 +60,7 @@
     <string name="city_hint">City or postal code</string>
     <string name="search">Search</string>
     <string name="city_empty">No cities found. Try adding a region or country.</string>
-    <string name="city_failure">City search is unavailable. Check your connection or use current location. Some devices don’t support city search.</string>
+    <string name="city_failure">City search is unavailable. Check your connection or use current location.</string>
     <string name="weather_loading">Updating weather…</string>
     <string name="weather_unavailable">Weather unavailable</string>
     <string name="temperature">Temperature</string>
@@ -68,21 +68,11 @@
     <string name="fahrenheit">Fahrenheit</string>
     <string name="temp_celsius">%1$d°C</string>
     <string name="temp_fahrenheit">%1$d°F</string>
-    <string name="setup_google_weather">Set up Google Weather</string>
-    <string name="google_weather_key">Google Weather API key</string>
-    <string name="api_key">API key</string>
-    <string name="weather_key_help">Use your own key with the Weather API enabled. HomePulse encrypts it on this device and sends it to Google with your approximate location or selected city’s coordinates. Usage may incur charges.</string>
-    <string name="weather_key_instructions">How to get a Google API key</string>
-    <string name="remove_weather_key">Remove saved key</string>
-    <string name="check_weather_key">Check Google Weather key</string>
-    <string name="weather_key_invalid">Paste only the key, without quotes or spaces.</string>
-    <string name="weather_key_rejected">Couldn’t use the saved key. Check the key, API access and restrictions, then enter it again.</string>
-    <string name="weather_key_error">Couldn’t secure the weather key on this device. Try again.</string>
-    <string name="weather_quota">Google Weather request limit reached</string>
-    <string name="weather_source" translatable="false">Source: Includes weather data from Google.</string>
-    <string name="google_maps_credit" translatable="false">" · Google\u00A0Maps"</string>
-    <string name="weather_japan" translatable="false">気象データ提供：株式会社ウェザーニューズ</string>
-    <string name="weather_korea" translatable="false">날씨 정보 제공: 웨더뉴스</string>
+    <string name="weather_quota">Weather request limit reached</string>
+    <string name="weather_source">Source</string>
+    <string name="weather_provider">Weather by Open-Meteo</string>
+    <string name="city_provider" translatable="false">GeoNames</string>
+    <string name="weather_license" translatable="false">CC BY 4.0</string>
     <string name="open_weather">Open weather details</string>
     <string name="forecast_unavailable">Detailed forecast unavailable</string>
     <string name="feels_like">Feels like %1$s</string>
@@ -94,5 +84,18 @@
     <string name="daily_forecast">High / Low</string>
     <string name="hourly_forecast">Next 24 hours · Local time</string>
     <string name="today">Today</string>
-    <string name="weather_privacy">Your device’s location service handles this search. Google Weather receives the selected city’s coordinates instead of your device location.</string>
+    <string name="weather_privacy">Open-Meteo receives your search and the selected city’s coordinates. Choosing a city replaces automatic location for weather.</string>
+    <string name="weather">Weather</string>
+    <string name="sunny">Sunny</string>
+    <string name="clear_night">Clear</string>
+    <string name="mostly_clear">Mostly clear</string>
+    <string name="partly_cloudy">Partly cloudy</string>
+    <string name="overcast">Overcast</string>
+    <string name="fog">Fog</string>
+    <string name="drizzle">Drizzle</string>
+    <string name="rain">Rain</string>
+    <string name="freezing_rain">Freezing rain</string>
+    <string name="snow">Snow</string>
+    <string name="showers">Showers</string>
+    <string name="thunderstorm">Thunderstorm</string>
 </resources>

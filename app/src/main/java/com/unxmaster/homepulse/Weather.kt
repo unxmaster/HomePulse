@@ -49,28 +49,39 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import java.io.IOException
 import java.time.LocalDate
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
 import com.unxmaster.homepulse.BoardSize as Dimens
 
-private val ApiKeyFormat = Regex("[a-zA-Z0-9_-]+")
+private const val ProviderUrl = "https://open-meteo.com/"
 
-private fun weatherIcon(type: String, daytime: Boolean = true) = when {
-    type == "CLEAR" || type == "MOSTLY_CLEAR" -> if (daytime) R.drawable.ic_sun else R.drawable.ic_moon
-    type == "PARTLY_CLOUDY" -> if (daytime) R.drawable.ic_weather else R.drawable.ic_cloud
-    "THUNDER" in type -> R.drawable.ic_storm
-    "SNOW" in type || "HAIL" in type -> R.drawable.ic_snow
-    "RAIN" in type || "SHOWER" in type -> R.drawable.ic_rain
-    "CLOUD" in type || "FOG" in type -> R.drawable.ic_cloud
+private fun condition(code: Int, daytime: Boolean = true) = when (code) {
+    0 -> if (daytime) R.string.sunny else R.string.clear_night
+    1 -> R.string.mostly_clear
+    2 -> R.string.partly_cloudy
+    3 -> R.string.overcast
+    45, 48 -> R.string.fog
+    51, 53, 55 -> R.string.drizzle
+    56, 57, 66, 67 -> R.string.freezing_rain
+    61, 63, 65 -> R.string.rain
+    71, 73, 75, 77, 85, 86 -> R.string.snow
+    80, 81, 82 -> R.string.showers
+    95, 96, 99 -> R.string.thunderstorm
+    else -> R.string.weather
+}
+
+private fun weatherIcon(code: Int, daytime: Boolean = true) = when (code) {
+    0, 1 -> if (daytime) R.drawable.ic_sun else R.drawable.ic_moon
+    2 -> if (daytime) R.drawable.ic_weather else R.drawable.ic_cloud
+    3, 45, 48 -> R.drawable.ic_cloud
+    71, 73, 75, 77, 85, 86 -> R.drawable.ic_snow
+    95, 96, 99 -> R.drawable.ic_storm
+    in 51..82 -> R.drawable.ic_rain
     else -> R.drawable.ic_weather
 }
 
@@ -86,67 +97,62 @@ fun WeatherReadout(
     val current = (weather as? Weather.Current)?.takeIf { it.city == city }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val setup = when (weather) {
-        Weather.KeyRequired, Weather.KeyRejected, Weather.QuotaExceeded,
-        Weather.PermissionRequired, Weather.LocationUnavailable -> true
-        else -> false
-    }
+    val setup = weather == Weather.PermissionRequired || weather == Weather.LocationUnavailable
     val action = if (onClick == null) Modifier else Modifier.clickable(
         role = Role.Button, onClickLabel = if (setup) null else stringResource(R.string.open_weather), onClick = onClick,
     )
-    Column(action, verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
-        Row(
-            Modifier.heightIn(min = Dimens.touch),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) Dimens.small else Dimens.regular),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(current?.let { weatherIcon(it.condition.type, it.daytime) } ?: R.drawable.ic_weather),
-                contentDescription = null, tint = colors.primary,
-                modifier = Modifier.size(if (compact) Dimens.generous else Dimens.touch),
+    Row(
+        action.heightIn(min = Dimens.touch),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) Dimens.small else Dimens.regular),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(current?.let { weatherIcon(it.code, it.daytime) } ?: R.drawable.ic_weather),
+            contentDescription = null, tint = colors.primary,
+            modifier = Modifier.size(if (compact) Dimens.generous else Dimens.touch),
+        )
+        if (current != null) {
+            Text(
+                temperature(current.celsius, fahrenheit),
+                style = (if (compact) type.headlineMedium else type.displaySmall).copy(shadow = shadow),
+                color = colors.onSurface, fontWeight = FontWeight.Light, maxLines = 1,
             )
-            if (current != null) {
-                Text(
-                    temperature(current.celsius, fahrenheit),
-                    style = (if (compact) type.headlineMedium else type.displaySmall).copy(shadow = shadow),
-                    color = colors.onSurface, fontWeight = FontWeight.Light, maxLines = 1,
-                )
-            }
-            Column(Modifier.weight(1f, fill = false)) {
-                Text(
-                    current?.condition?.description ?: stringResource(
-                        when (weather) {
-                            Weather.KeyRequired -> R.string.setup_google_weather
-                            Weather.KeyRejected -> R.string.check_weather_key
-                            Weather.QuotaExceeded -> R.string.weather_quota
-                            Weather.PermissionRequired -> R.string.enable_weather
-                            Weather.LocationUnavailable -> R.string.location_unavailable
-                            Weather.Unavailable -> R.string.weather_unavailable
-                            else -> R.string.weather_loading
-                        },
-                    ),
-                    style = (if (compact) type.titleMedium else type.titleLarge).copy(shadow = shadow),
-                    color = colors.onSurface, maxLines = if (setup) 2 else 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (!setup) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+        }
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(
+                stringResource(
+                    when {
+                        current != null -> condition(current.code, current.daytime)
+                        weather == Weather.QuotaExceeded -> R.string.weather_quota
+                        weather == Weather.PermissionRequired -> R.string.enable_weather
+                        weather == Weather.LocationUnavailable -> R.string.location_unavailable
+                        weather == Weather.Unavailable -> R.string.weather_unavailable
+                        else -> R.string.weather_loading
+                    },
+                ),
+                style = (if (compact) type.titleMedium else type.titleLarge).copy(shadow = shadow),
+                color = colors.onSurface, maxLines = if (setup) 2 else 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (!setup) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        city?.name ?: stringResource(R.string.nearby),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
+                        color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (current != null && onClick != null) {
                         Text(
-                            city?.name ?: stringResource(R.string.nearby),
-                            modifier = Modifier.weight(1f, fill = false),
-                            style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
-                            color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            buildAnnotatedString {
+                                append(" · ")
+                                withLink(LinkAnnotation.Url(ProviderUrl)) { append(stringResource(R.string.weather_source)) }
+                            },
+                            style = type.bodySmall.copy(shadow = shadow), color = colors.onSurface,
                         )
-                        if (current != null) {
-                            Text(
-                                stringResource(R.string.google_maps_credit),
-                                style = type.bodySmall.copy(shadow = shadow), color = colors.onSurface,
-                            )
-                        }
                     }
                 }
             }
         }
-        if (current != null) WeatherCredits(current.timeZone, shadow, showMapsName = false)
     }
 }
 
@@ -235,7 +241,6 @@ private fun ForecastPanel(
                 else -> key(period) { ForecastRows(entries, settings) }
             }
         }
-        WeatherCredits(current.timeZone)
     }
 }
 
@@ -248,11 +253,11 @@ private fun CurrentConditions(current: Weather.Current, fahrenheit: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painterResource(weatherIcon(current.condition.type, current.daytime)), contentDescription = null,
+            painterResource(weatherIcon(current.code, current.daytime)), contentDescription = null,
             modifier = Modifier.size(Dimens.brand), tint = accent,
         )
         Text(temperature(current.celsius, fahrenheit), style = type.headlineLarge, color = accent)
-        Text(current.condition.description, style = type.titleMedium)
+        Text(stringResource(condition(current.code, current.daytime)), style = type.titleMedium)
     }
     val details = current.details
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
@@ -281,8 +286,8 @@ private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings) 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painterResource(weatherIcon(entry.condition.type, entry !is ForecastHour || entry.daytime)),
-                    contentDescription = if (entry is ForecastDay) entry.condition.description else null,
+                    painterResource(weatherIcon(entry.code, entry !is ForecastHour || entry.daytime)),
+                    contentDescription = if (entry is ForecastDay) stringResource(condition(entry.code)) else null,
                     modifier = Modifier.size(Dimens.icon), tint = colors.primary,
                 )
                 when (entry) {
@@ -300,7 +305,7 @@ private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings) 
                         val weekday = entry.time.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
                         Text(listOfNotNull(weekday, clock.digits, clock.period).joinToString(" "), Modifier.weight(1f))
                         Text(
-                            entry.condition.description, Modifier.weight(1f),
+                            stringResource(condition(entry.code, entry.daytime)), Modifier.weight(1f),
                             maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,
                         )
                         Text(temperature(entry.celsius, settings.fahrenheit), fontWeight = FontWeight.Medium)
@@ -322,10 +327,10 @@ fun HourlyForecastPreview() = ForecastPreview(ForecastPeriod.Hourly)
 @Composable
 private fun ForecastPreview(period: ForecastPeriod) {
     val date = LocalDate.of(2026, 12, 31)
-    val clear = Condition("CLEAR", "Clear")
-    val cloudy = Condition("CLOUDY", "Cloudy")
+    val clear = 0
+    val cloudy = 3
     val current = Weather.Current(
-        null, Coordinates(48.85, 2.35), 7.0, clear, false, "Europe/Paris", WeatherDetails(5.0, 78, 12.0),
+        null, Coordinates(48.85, 2.35), 7.0, clear, false, WeatherDetails(5.0, 78, 12.0),
     )
     val entries = when (period) {
         ForecastPeriod.Daily -> List(7) {
@@ -347,68 +352,18 @@ private fun ForecastPreview(period: ForecastPeriod) {
 }
 
 @Composable
-private fun WeatherCredits(timeZone: String, shadow: Shadow? = null, showMapsName: Boolean = true) {
-    val style = MaterialTheme.typography.bodySmall.copy(shadow = shadow, color = MaterialTheme.colorScheme.onSurface)
+fun WeatherCredits() {
     Text(
-        stringResource(R.string.weather_source) + if (showMapsName) stringResource(R.string.google_maps_credit) else "",
-        style = style,
-    )
-    when (timeZone) {
-        "Asia/Tokyo" -> Text(buildAnnotatedString {
-            withLink(LinkAnnotation.Url("https://jp.weathernews.com/")) { append(stringResource(R.string.weather_japan)) }
-        }, style = style)
-        "Asia/Seoul" -> Text(buildAnnotatedString {
-            withLink(LinkAnnotation.Url("https://kr.weathernews.com/")) { append(stringResource(R.string.weather_korea)) }
-        }, style = style)
-    }
-}
-
-@Composable
-fun WeatherKeyDialog(weather: Weather, onSave: (String?) -> Unit, onDismiss: () -> Unit) {
-    // Never put the key in saved instance state or read an existing value back into the editor.
-    var draft by remember { mutableStateOf("") }
-    val valid = ApiKeyFormat.matches(draft)
-    AlertDialog(
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.google_weather_key)) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Dimens.gap),
-            ) {
-                if (weather == Weather.KeyRejected || weather == Weather.QuotaExceeded) {
-                    Text(
-                        stringResource(if (weather == Weather.KeyRejected) R.string.weather_key_rejected else R.string.weather_quota),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Text(stringResource(R.string.weather_key_help))
-                Text(buildAnnotatedString {
-                    withLink(LinkAnnotation.Url("https://developers.google.com/maps/documentation/weather/get-api-key")) {
-                        append(stringResource(R.string.weather_key_instructions))
-                    }
-                }, color = MaterialTheme.colorScheme.primary)
-                OutlinedTextField(
-                    draft, onValueChange = { draft = it.trim() }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.api_key)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    isError = draft.isNotEmpty() && !valid,
-                )
-                if (draft.isNotEmpty() && !valid) {
-                    Text(stringResource(R.string.weather_key_invalid), color = MaterialTheme.colorScheme.error)
-                }
-                if (weather != Weather.KeyRequired && weather != Weather.Loading) {
-                    TextButton({ onSave(null) }) { Text(stringResource(R.string.remove_weather_key)) }
-                }
+        buildAnnotatedString {
+            withLink(LinkAnnotation.Url(ProviderUrl)) { append(stringResource(R.string.weather_provider)) }
+            append(" · ")
+            withLink(LinkAnnotation.Url("https://www.geonames.org/")) { append(stringResource(R.string.city_provider)) }
+            append(" · ")
+            withLink(LinkAnnotation.Url("https://creativecommons.org/licenses/by/4.0/")) {
+                append(stringResource(R.string.weather_license))
             }
         },
-        confirmButton = {
-            Button({ onSave(draft) }, enabled = valid) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary,
     )
 }
 
@@ -491,6 +446,7 @@ fun CityDialog(search: suspend (String) -> List<City>, onSelect: (City) -> Unit,
                     }
                 }
                 Text(stringResource(R.string.weather_privacy), style = MaterialTheme.typography.bodySmall)
+                WeatherCredits()
             }
         },
         confirmButton = {

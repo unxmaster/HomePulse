@@ -70,6 +70,7 @@ data class BoardActions(
     val editMemo: () -> Unit,
     val openWeather: () -> Unit,
     val openTimer: () -> Unit,
+    val openClockTimers: () -> Unit,
     val clearTimer: () -> Unit,
 )
 
@@ -180,7 +181,7 @@ private fun Header(actions: BoardActions, timer: BoardTimer?, compact: Boolean) 
         }
         if (timer != null) {
             Box(if (compact) Modifier.weight(1f) else Modifier) {
-                TimerReadout(timer, compact, actions.openTimer, actions.clearTimer)
+                TimerReadout(timer, compact, actions)
             }
             Spacer(Modifier.width(Dimens.regular))
         }
@@ -326,7 +327,7 @@ private fun MemoCard(memo: String, short: Boolean, onEdit: (() -> Unit)?) {
     }
 }
 
-private val previewActions = BoardActions({}, {}, {}, {}, {})
+internal val previewActions = BoardActions({}, {}, {}, {}, {}, {})
 
 @Preview(name = "Tablet timer", widthDp = 1280, heightDp = 800)
 @Preview(name = "Phone timer", widthDp = 360, heightDp = 800)
@@ -336,7 +337,7 @@ fun TimerBoardPreview() {
         Board(
             BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
             false, null, previewActions, Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
-            timer = BoardTimer(5400, SystemClock.elapsedRealtime() - 1_077_000),
+            timer = BoardTimer(5400, SystemClock.elapsedRealtime() - 1_077_000, sentToClock = true),
         )
     }
 }

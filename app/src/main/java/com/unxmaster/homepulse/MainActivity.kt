@@ -10,7 +10,9 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.AlarmClock
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -69,16 +71,27 @@ class MainActivity : ComponentActivity() {
 private enum class Editor { Customize, Memo, Timer }
 private enum class LocationPrompt { Explain, Denied }
 
-private fun Context.openWeatherApp(): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-    return try {
-        startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_WEATHER))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    } catch (_: SecurityException) {
-        false
-    }
+private fun Context.tryLaunch(intent: Intent): Boolean = try {
+    startActivity(intent)
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
+private fun Context.openWeatherApp() =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        tryLaunch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_WEATHER))
+
+private fun Context.startTimer(seconds: Int): BoardTimer {
+    val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+        .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+        .putExtra(AlarmClock.EXTRA_MESSAGE, getString(R.string.app_name))
+        .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+    val sent = tryLaunch(intent)
+    if (!sent) Toast.makeText(this, R.string.clock_unavailable, Toast.LENGTH_LONG).show()
+    return BoardTimer(seconds, SystemClock.elapsedRealtime(), sentToClock = sent)
 }
 
 @Composable
@@ -147,6 +160,11 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     customize = { editor = Editor.Customize },
                     editMemo = { editor = Editor.Memo },
                     openTimer = { editor = Editor.Timer },
+                    openClockTimers = {
+                        if (!context.tryLaunch(Intent(AlarmClock.ACTION_SHOW_TIMERS))) {
+                            Toast.makeText(context, R.string.clock_timers_unavailable, Toast.LENGTH_LONG).show()
+                        }
+                    },
                     clearTimer = clearTimer,
                     openWeather = {
                         when (weather) {
@@ -175,11 +193,12 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onDismiss = { editor = null },
                 )
                 Editor.Timer -> TimerDialog(
+                    timer = timer,
                     onStart = { seconds ->
-                        timer = BoardTimer(seconds, SystemClock.elapsedRealtime())
+                        timer = context.startTimer(seconds)
                         editor = null
                     },
-                    onClear = if (timer == null) null else clearTimer,
+                    onClear = clearTimer,
                     onDismiss = { editor = null },
                 )
                 null -> if (error == null && !choosingCity && prompt == null && !showingForecast) {

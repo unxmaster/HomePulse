@@ -45,6 +45,15 @@ class BoardSettingsTest {
     }
 
     @Test
+    fun `timer respects the Android Clock duration bounds without truncation`() {
+        assertEquals(1, timerSeconds("", "", "1"))
+        assertEquals(86_399, timerSeconds("23", "59", "59"))
+        assertEquals(86_400, timerSeconds("24", "00", "00"))
+        assertNull(timerSeconds("24", "", "01"))
+        assertNull(timerSeconds("25", "", ""))
+    }
+
+    @Test
     fun `timer skips elapsed seconds after resuming and finishes on the original deadline`() = runTest {
         val timer = BoardTimer(durationSeconds = 10, startedAtMillis = 500)
         assertEquals(10, timer.remainingSeconds(1499))

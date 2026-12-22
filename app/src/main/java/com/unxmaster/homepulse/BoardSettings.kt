@@ -50,13 +50,18 @@ fun minuteTicks(now: () -> LocalDateTime = { LocalDateTime.now() }) = flow {
 
 fun timerSeconds(hours: String, minutes: String, seconds: String): Int? {
     fun String.part(limit: Int) = ifEmpty { "0" }.toIntOrNull()?.takeIf { it in 0..limit }
-    val h = hours.part(99) ?: return null
+    val h = hours.part(24) ?: return null
     val m = minutes.part(59) ?: return null
     val s = seconds.part(59) ?: return null
-    return (h * 3600 + m * 60 + s).takeIf { it > 0 }
+    // AlarmClock.EXTRA_LENGTH accepts one second through exactly 24 hours.
+    return (h * 3600 + m * 60 + s).takeIf { it in 1..86_400 }
 }
 
-data class BoardTimer(val durationSeconds: Int, val startedAtMillis: Long) : Serializable {
+data class BoardTimer(
+    val durationSeconds: Int,
+    val startedAtMillis: Long,
+    val sentToClock: Boolean = false,
+) : Serializable {
     fun remainingSeconds(nowMillis: Long): Int {
         val elapsed = (nowMillis - startedAtMillis).coerceAtLeast(0) / 1_000
         return (durationSeconds - elapsed).coerceAtLeast(0).toInt()

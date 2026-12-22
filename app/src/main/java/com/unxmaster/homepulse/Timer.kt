@@ -51,18 +51,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.unxmaster.homepulse.BoardSize as Dimens
 
 @Composable
-fun TimerDialog(onStart: (Int) -> Unit, onClear: (() -> Unit)?, onDismiss: () -> Unit) {
+fun TimerDialog(timer: BoardTimer?, onStart: (Int) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        TimerPanel(onStart, onClear, onDismiss)
+        TimerPanel(timer, onStart, onClear, onDismiss)
     }
 }
 
 @Composable
-private fun TimerPanel(onStart: (Int) -> Unit, onClear: (() -> Unit)?, onDismiss: () -> Unit) {
+private fun TimerPanel(timer: BoardTimer?, onStart: (Int) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
     var hours by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableStateOf("") }
     var seconds by rememberSaveable { mutableStateOf("") }
     val duration = timerSeconds(hours, minutes, seconds)
+    val sentToClock = timer?.sentToClock == true
     Surface(Modifier.widthIn(max = Dimens.panel), shape = MaterialTheme.shapes.extraLarge) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(Dimens.large),
@@ -73,8 +74,10 @@ private fun TimerPanel(onStart: (Int) -> Unit, onClear: (() -> Unit)?, onDismiss
                     stringResource(R.string.set_timer), style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
-                if (onClear != null) {
-                    TextButton(onClear) { Text(stringResource(R.string.clear_timer)) }
+                if (timer != null) {
+                    TextButton(onClear) {
+                        Text(stringResource(if (sentToClock) R.string.hide_countdown else R.string.clear_timer))
+                    }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
@@ -83,14 +86,19 @@ private fun TimerPanel(onStart: (Int) -> Unit, onClear: (() -> Unit)?, onDismiss
                     TimerField(stringResource(R.string.timer_minutes), minutes, ImeAction.Next) { minutes = it }
                     TimerField(stringResource(R.string.timer_seconds), seconds, ImeAction.Done) { seconds = it }
                 }
-                if ((minutes.toIntOrNull() ?: 0) > 59 || (seconds.toIntOrNull() ?: 0) > 59) {
+                if (duration == null && listOf(hours, minutes, seconds).any { (it.toIntOrNull() ?: 0) > 0 }) {
                     Text(stringResource(R.string.timer_range), color = MaterialTheme.colorScheme.error)
+                } else {
+                    Text(
+                        stringResource(if (sentToClock) R.string.clock_timer_running else R.string.clock_timer_hint),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
                 TextButton(onDismiss) { Text(stringResource(R.string.cancel)) }
                 Button(onClick = { duration?.let(onStart) }, enabled = duration != null) {
-                    Text(stringResource(if (onClear == null) R.string.start_timer else R.string.replace))
+                    Text(stringResource(if (sentToClock) R.string.start_another_timer else R.string.start_timer))
                 }
             }
         }
@@ -114,20 +122,24 @@ private fun RowScope.TimerField(label: String, value: String, imeAction: ImeActi
 }
 
 @Composable
-fun TimerReadout(timer: BoardTimer, compact: Boolean, onEdit: () -> Unit, onClear: () -> Unit) = key(timer) {
+fun TimerReadout(timer: BoardTimer, compact: Boolean, actions: BoardActions) = key(timer) {
     val remaining by remember { timer.ticks(SystemClock::elapsedRealtime) }
         .collectAsStateWithLifecycle(timer.remainingSeconds(SystemClock.elapsedRealtime()))
     val finished = remaining == 0
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val action = stringResource(if (finished) R.string.dismiss_timer else R.string.set_timer)
+    val (action, onTap) = when {
+        finished -> R.string.dismiss_timer to actions.clearTimer
+        timer.sentToClock -> R.string.open_clock_timers to actions.openClockTimers
+        else -> R.string.set_timer to actions.openTimer
+    }
     Surface(
         shape = CircleShape, color = colors.surface.copy(alpha = 0.74f),
         contentColor = colors.onSurface,
         border = BorderStroke(Dimens.hairline, if (finished) colors.primary else colors.outline),
     ) {
         Row(
-            Modifier.clickable(role = Role.Button, onClickLabel = action, onClick = if (finished) onClear else onEdit)
+            Modifier.clickable(role = Role.Button, onClickLabel = stringResource(action), onClick = onTap)
                 .heightIn(min = Dimens.touch).padding(horizontal = Dimens.regular, vertical = Dimens.tiny),
             horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
             verticalAlignment = Alignment.CenterVertically,
@@ -158,13 +170,19 @@ fun TimerReadout(timer: BoardTimer, compact: Boolean, onEdit: () -> Unit, onClea
 @Preview(name = "Timer setup", widthDp = 340)
 @Composable
 fun TimerSetupPreview() {
-    HomePulseTheme { TimerPanel({}, null, {}) }
+    HomePulseTheme { TimerPanel(null, {}, {}, {}) }
+}
+
+@Preview(name = "Clock timer", widthDp = 320)
+@Composable
+fun ClockTimerPreview() {
+    HomePulseTheme { TimerPanel(BoardTimer(60, SystemClock.elapsedRealtime(), sentToClock = true), {}, {}, {}) }
 }
 
 @Preview(name = "Finished timer")
 @Composable
 fun FinishedTimerPreview() {
     HomePulseTheme {
-        TimerReadout(BoardTimer(1, SystemClock.elapsedRealtime() - 1000), true, {}, {})
+        TimerReadout(BoardTimer(1, SystemClock.elapsedRealtime() - 1000), true, previewActions)
     }
 }

@@ -372,9 +372,18 @@ internal val previewActions = BoardActions({}, {}, {}, {}, {}, {}, {})
 fun AgendaPreview() {
     val zone = ZoneId.of("America/Los_Angeles")
     val events = listOf(
-        CalendarEvent(1, "Evening walk", Instant.parse("2026-12-22T04:00:00Z"), Instant.parse("2026-12-22T04:45:00Z"), false),
-        CalendarEvent(2, "Museum day", Instant.parse("2026-12-22T00:00:00Z"), Instant.parse("2026-12-23T00:00:00Z"), true),
-        CalendarEvent(3, "Breakfast with Alex", Instant.parse("2026-12-22T16:30:00Z"), Instant.parse("2026-12-22T17:15:00Z"), false),
+        CalendarEvent(
+            1, "Evening walk", Instant.parse("2026-12-22T04:00:00Z"), Instant.parse("2026-12-22T04:45:00Z"), false,
+            location = "Riverside Park", description = "Meet at the footbridge.\nBring a flashlight.",
+        ),
+        CalendarEvent(
+            2, "Museum day", Instant.parse("2026-12-22T00:00:00Z"), Instant.parse("2026-12-23T00:00:00Z"), true,
+            description = "Pick up the tickets at the front desk before the guided tour.",
+        ),
+        CalendarEvent(
+            3, "Breakfast with Alex", Instant.parse("2026-12-22T16:30:00Z"), Instant.parse("2026-12-22T17:15:00Z"), false,
+            location = "Garden Cafe",
+        ),
         CalendarEvent(4, "Coastal getaway", Instant.parse("2026-12-23T00:00:00Z"), Instant.parse("2026-12-26T00:00:00Z"), true),
         CalendarEvent(5, "Overnight train", Instant.parse("2026-12-27T05:30:00Z"), Instant.parse("2026-12-27T15:15:00Z"), false),
     )

@@ -1,6 +1,8 @@
 package com.unxmaster.homepulse
 
 import android.text.format.DateFormat
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,7 @@ internal fun AgendaPanel(
     val timeStyle = type.bodyLarge.copy(
         fontSize = Dimens.agendaTime, letterSpacing = 0.em, shadow = shadow, color = colors.onSurface,
     )
+    val detailStyle = type.bodyLarge.copy(shadow = shadow, color = colors.onSurface)
     val message = when (agenda) {
         Agenda.Loading -> R.string.calendar_loading
         Agenda.Unavailable -> R.string.calendar_unavailable
@@ -99,10 +102,28 @@ internal fun AgendaPanel(
                             modifier = Modifier.fillMaxWidth(), style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         event.Schedule(agenda.zone, mode, system24Hour, timeStyle, today)
+                        EventPreviewLine(R.drawable.ic_location, R.string.event_location, event.location, detailStyle)
+                        EventPreviewLine(R.drawable.ic_memo, R.string.event_notes, event.description, detailStyle)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EventPreviewLine(@DrawableRes icon: Int, @StringRes label: Int, value: String, style: TextStyle) {
+    if (value.isBlank()) return
+    val preview = remember(value) { value.trim().lineSequence().joinToString(" ") }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(Dimens.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(icon), stringResource(label), Modifier.size(Dimens.icon),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(preview, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -176,7 +197,7 @@ private fun EventDetails(event: CalendarEvent, zone: ZoneId, mode: ClockMode, sy
             Text(event.location)
         }
         if (event.description.isNotBlank()) {
-            Text(stringResource(R.string.event_description), style = type.labelLarge, color = colors.primary)
+            Text(stringResource(R.string.event_notes), style = type.labelLarge, color = colors.primary)
             Text(event.description)
         }
     }

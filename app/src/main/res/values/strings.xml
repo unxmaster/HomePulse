@@ -58,7 +58,7 @@
     <string name="event_overnight">Starts: %1$s · %2$s\nEnds: %3$s · %4$s</string>
     <string name="open_event">View event details</string>
     <string name="event_location">Location</string>
-    <string name="event_description">Description</string>
+    <string name="event_notes">Notes</string>
     <string name="show_memo">Show memo</string>
     <string name="memo">Memo</string>
     <string name="add_memo">Add memo</string>

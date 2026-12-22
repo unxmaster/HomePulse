@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.em
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -60,7 +61,9 @@ internal fun AgendaPanel(
     val type = MaterialTheme.typography
     val shadow = boardTextShadow()
     val titleStyle = type.titleMedium.copy(fontSize = Dimens.agendaTitle, shadow = shadow, color = colors.onSurface)
-    val timeStyle = type.bodyLarge.copy(shadow = shadow, color = colors.onSurface)
+    val timeStyle = type.bodyLarge.copy(
+        fontSize = Dimens.agendaTime, letterSpacing = 0.em, shadow = shadow, color = colors.onSurface,
+    )
     val message = when (agenda) {
         Agenda.Loading -> R.string.calendar_loading
         Agenda.Unavailable -> R.string.calendar_unavailable
@@ -75,7 +78,7 @@ internal fun AgendaPanel(
             Icon(painterResource(R.drawable.ic_calendar), null, Modifier.size(Dimens.large), tint = colors.primary)
             Text(
                 stringResource(message), Modifier.semantics { heading() },
-                style = type.titleLarge.copy(shadow = shadow), color = colors.onSurface,
+                style = type.headlineSmall.copy(shadow = shadow), color = colors.onSurface,
             )
         }
         if (agenda == Agenda.PermissionRequired) {

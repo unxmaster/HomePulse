@@ -42,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -122,10 +121,11 @@ private fun Board(
         val shade = if (showingPhoto) Color.Black else scene.sky
         val strong = shade.copy(alpha = if (showingPhoto) 0.65f else 0.54f)
         val dim = shade.copy(alpha = if (showingPhoto) 0.46f else 0f)
-        val scrim = when (settings.position) {
-            Position.Left -> listOf(strong, dim)
-            Position.Center -> listOf(dim, strong, dim)
-            Position.Right -> listOf(dim, strong)
+        val scrim = when {
+            agenda != null -> listOf(strong, shade.copy(alpha = 0.60f))
+            settings.position == Position.Left -> listOf(strong, dim)
+            settings.position == Position.Center -> listOf(dim, strong, dim)
+            else -> listOf(dim, strong)
         }
         Box(
             Modifier.fillMaxSize().background(Brush.horizontalGradient(scrim)),
@@ -268,7 +268,7 @@ private fun Clock(
             minOf(maxWidth * if (narrow) 0.345f else 0.197f, maxHeight * 0.61f).toSp()
         }.value.coerceAtLeast(Dimens.clockMin.value).sp
         val white = MaterialTheme.colorScheme.onSurface
-        val shadow = Shadow(Color.Black.copy(alpha = 0.32f), blurRadius = with(density) { Dimens.large.toPx() })
+        val shadow = boardTextShadow()
         val inset = with(density) { maxSize.toDp() * 0.048f }
         val showWeather = settings.showWeather && (actions != null || weather is Weather.Current)
         val timerAction = if (actions == null) Modifier else Modifier.clickable(

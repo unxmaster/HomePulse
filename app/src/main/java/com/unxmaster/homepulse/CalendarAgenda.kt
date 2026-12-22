@@ -1,7 +1,6 @@
 package com.unxmaster.homepulse
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -57,53 +56,45 @@ internal fun AgendaPanel(
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
+    val shadow = boardTextShadow()
+    val titleStyle = type.titleMedium.copy(fontSize = Dimens.agendaTitle, shadow = shadow, color = colors.onSurface)
+    val timeStyle = type.bodyLarge.copy(shadow = shadow, color = colors.onSurface)
     val message = when (agenda) {
         Agenda.Loading -> R.string.calendar_loading
         Agenda.Unavailable -> R.string.calendar_unavailable
         Agenda.PermissionRequired -> R.string.calendar_denied
         is Agenda.Upcoming -> if (agenda.events.isEmpty()) R.string.calendar_empty else R.string.upcoming
     }
-    Surface(
-        modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surface.copy(alpha = 0.8f),
-        contentColor = colors.onSurface, border = BorderStroke(Dimens.hairline, colors.outline),
-    ) {
-        Column(
-            Modifier.padding(vertical = Dimens.gap),
-            verticalArrangement = Arrangement.spacedBy(Dimens.tiny),
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
+        Row(
+            Modifier.padding(horizontal = Dimens.small),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.small),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.padding(horizontal = Dimens.regular),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.small),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_calendar), null, Modifier.size(Dimens.icon), tint = colors.primary)
-                Text(stringResource(message), Modifier.semantics { heading() }, style = type.titleMedium, color = colors.primary)
-            }
-            if (agenda == Agenda.PermissionRequired) {
-                Text(
-                    stringResource(R.string.calendar_help), Modifier.padding(horizontal = Dimens.regular),
-                    style = type.bodyMedium, color = colors.onSurfaceVariant,
-                )
-            } else if (agenda is Agenda.Upcoming && agenda.events.isNotEmpty()) {
-                LazyColumn {
-                    items(agenda.events, key = CalendarEvent::key) { event ->
-                        Column(
-                            Modifier.fillMaxWidth()
-                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_event)) {
-                                    onOpen(event)
-                                }
-                                .heightIn(min = Dimens.touch)
-                                .padding(horizontal = Dimens.regular, vertical = Dimens.small),
-                        ) {
-                            Text(
-                                event.title.ifBlank { stringResource(R.string.untitled_event) },
-                                style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                event.schedule(agenda.zone, mode, system24Hour, today),
-                                style = type.bodyMedium, color = colors.onSurfaceVariant,
-                            )
-                        }
+            Icon(painterResource(R.drawable.ic_calendar), null, Modifier.size(Dimens.large), tint = colors.primary)
+            Text(
+                stringResource(message), Modifier.semantics { heading() },
+                style = type.titleLarge.copy(shadow = shadow), color = colors.onSurface,
+            )
+        }
+        if (agenda == Agenda.PermissionRequired) {
+            Text(stringResource(R.string.calendar_help), Modifier.padding(horizontal = Dimens.small), style = timeStyle)
+        } else if (agenda is Agenda.Upcoming && agenda.events.isNotEmpty()) {
+            LazyColumn {
+                items(agenda.events, key = CalendarEvent::key) { event ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open_event)) {
+                                onOpen(event)
+                            }
+                            .heightIn(min = Dimens.touch)
+                            .padding(Dimens.small),
+                    ) {
+                        Text(
+                            event.title.ifBlank { stringResource(R.string.untitled_event) },
+                            style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(event.schedule(agenda.zone, mode, system24Hour, today), style = timeStyle)
                     }
                 }
             }

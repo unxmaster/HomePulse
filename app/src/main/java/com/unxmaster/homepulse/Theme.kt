@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -52,6 +54,7 @@ object BoardSize {
     val panel = 500.dp
     val memoWidth = 480.dp
     val agendaWidth = 420.dp
+    val agendaTitle = 18.sp
     val forecastHeight = 252.dp
     val compactWidth = 600.dp
     val shortHeight = 420.dp
@@ -60,6 +63,11 @@ object BoardSize {
     val dateMax = 32.sp
     val clockStep = 2.sp
 }
+
+@Composable
+internal fun boardTextShadow() = Shadow(
+    Color.Black.copy(alpha = 0.32f), blurRadius = with(LocalDensity.current) { BoardSize.large.toPx() },
+)
 
 @Composable
 fun HomePulseTheme(palette: Palette = Palette.Twilight, content: @Composable () -> Unit) {

@@ -33,24 +33,23 @@ class BoardSettingsTest {
     }
 
     @Test
-    fun `timer accepts partial durations but not empty zero or out of range input`() {
-        assertEquals(5, timerSeconds("", "", "05"))
-        assertEquals(3723, timerSeconds("1", "02", "3"))
-        assertNull(timerSeconds("", "", ""))
-        assertNull(timerSeconds("00", "00", "00"))
-        assertNull(timerSeconds("100", "0", "0"))
-        assertNull(timerSeconds("", "60", "0"))
-        assertNull(timerSeconds("1", "", "60"))
-        assertNull(timerSeconds("", "bad", "5"))
+    fun `timer combines the three wheel values and rejects zero and out of range selections`() {
+        assertEquals(5, timerSeconds(0, 0, 5))
+        assertEquals(3723, timerSeconds(1, 2, 3))
+        assertNull(timerSeconds(0, 0, 0))
+        assertNull(timerSeconds(-1, 0, 0))
+        assertNull(timerSeconds(0, 60, 0))
+        assertNull(timerSeconds(1, 0, 60))
+        assertNull(timerSeconds(1, 0, -1))
     }
 
     @Test
     fun `timer respects the Android Clock duration bounds without truncation`() {
-        assertEquals(1, timerSeconds("", "", "1"))
-        assertEquals(86_399, timerSeconds("23", "59", "59"))
-        assertEquals(86_400, timerSeconds("24", "00", "00"))
-        assertNull(timerSeconds("24", "", "01"))
-        assertNull(timerSeconds("25", "", ""))
+        assertEquals(1, timerSeconds(0, 0, 1))
+        assertEquals(86_399, timerSeconds(23, 59, 59))
+        assertEquals(86_400, timerSeconds(24, 0, 0))
+        assertNull(timerSeconds(24, 0, 1))
+        assertNull(timerSeconds(25, 0, 0))
     }
 
     @Test

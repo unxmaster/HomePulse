@@ -10,8 +10,10 @@
     <string name="timer_hours">Hours</string>
     <string name="timer_minutes">Minutes</string>
     <string name="timer_seconds">Seconds</string>
-    <string name="timer_placeholder">%1$02d</string>
-    <string name="timer_range">Use up to 24 hours total, with minutes and seconds from 0 to 59.</string>
+    <string name="timer_digits">%1$02d</string>
+    <string name="timer_increase">Increase %1$s</string>
+    <string name="timer_decrease">Decrease %1$s</string>
+    <string name="timer_range">For a 24-hour timer, set minutes and seconds to 00.</string>
     <string name="start_timer">Start</string>
     <string name="start_another_timer">Start another</string>
     <string name="clear_timer">Clear timer</string>

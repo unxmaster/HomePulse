@@ -17,7 +17,7 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 ## Use the board
 
 - Tap the **sliders icon** at the top right to customize the scene, clock position, time format, date and memo visibility. Changes save automatically.
-- Tap the **clock**, enter a duration from one second to 24 hours, then tap **Start**. HomePulse asks Android’s default Clock app to start a timer and shows a countdown at the top of the board. Clock handles the alert, even when HomePulse is in the background. If no compatible app can be opened, HomePulse tells you and shows a silent countdown instead.
+- Tap the **clock**, then swipe up or down on the hours, minutes or seconds, or tap the arrows to adjust one step at a time. Choose a duration from one second to 24 hours and tap **Start**. HomePulse asks Android’s default Clock app to start a timer and shows a countdown at the top of the board. Clock handles the alert, even when HomePulse is in the background. If no compatible app can be opened, HomePulse tells you and shows a silent countdown instead.
 - Tap the countdown to manage the timer in **Clock**. Tap the main clock to **Hide countdown** or **Start another**. Neither stops the original timer in Clock. **Time’s up** dismisses only the board display.
 - Tap **Add memo** or an existing note to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.

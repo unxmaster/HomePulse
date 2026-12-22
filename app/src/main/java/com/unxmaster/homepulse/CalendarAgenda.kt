@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import java.time.Instant
@@ -67,7 +69,6 @@ internal fun AgendaPanel(
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
         Row(
-            Modifier.padding(horizontal = Dimens.small),
             horizontalArrangement = Arrangement.spacedBy(Dimens.small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -78,9 +79,9 @@ internal fun AgendaPanel(
             )
         }
         if (agenda == Agenda.PermissionRequired) {
-            Text(stringResource(R.string.calendar_help), Modifier.padding(horizontal = Dimens.small), style = timeStyle)
+            Text(stringResource(R.string.calendar_help), style = timeStyle)
         } else if (agenda is Agenda.Upcoming && agenda.events.isNotEmpty()) {
-            LazyColumn {
+            LazyColumn(Modifier.fillMaxWidth()) {
                 items(agenda.events, key = CalendarEvent::key) { event ->
                     Column(
                         Modifier.fillMaxWidth()
@@ -88,13 +89,13 @@ internal fun AgendaPanel(
                                 onOpen(event)
                             }
                             .heightIn(min = Dimens.touch)
-                            .padding(Dimens.small),
+                            .padding(vertical = Dimens.small),
                     ) {
                         Text(
                             event.title.ifBlank { stringResource(R.string.untitled_event) },
-                            style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(), style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        Text(event.schedule(agenda.zone, mode, system24Hour, today), style = timeStyle)
+                        event.Schedule(agenda.zone, mode, system24Hour, timeStyle, today)
                     }
                 }
             }
@@ -103,12 +104,13 @@ internal fun AgendaPanel(
 }
 
 @Composable
-private fun CalendarEvent.schedule(
+private fun CalendarEvent.Schedule(
     zone: ZoneId,
     mode: ClockMode,
     system24Hour: Boolean,
+    style: TextStyle,
     today: LocalDate? = null,
-): String {
+) {
     val locale = LocalConfiguration.current.locales[0]
     val detailed = today == null
     val dateFormat = remember(locale, detailed) {
@@ -126,11 +128,22 @@ private fun CalendarEvent.schedule(
     val time = if (allDay) stringResource(R.string.all_day) else {
         val (from, to) = timeLabels(zone, mode, system24Hour, locale)
         if (detailed && start != last) {
-            return stringResource(R.string.event_overnight, start.format(dateFormat), from, last.format(dateFormat), to)
+            Text(
+                stringResource(R.string.event_overnight, start.format(dateFormat), from, last.format(dateFormat), to),
+                style = style,
+            )
+            return
         }
         stringResource(R.string.event_range, from, to)
     }
-    return stringResource(if (detailed) R.string.event_when else R.string.event_schedule, date, time)
+    if (detailed) {
+        Text(stringResource(R.string.event_when, date, time), style = style)
+    } else {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(date, Modifier.padding(end = Dimens.small), style = style)
+            Text(time, style = style)
+        }
+    }
 }
 
 @Composable
@@ -154,7 +167,7 @@ private fun EventDetails(event: CalendarEvent, zone: ZoneId, mode: ClockMode, sy
             event.title.ifBlank { stringResource(R.string.untitled_event) },
             Modifier.semantics { heading() }, style = type.headlineSmall, color = colors.onSurface,
         )
-        Text(event.schedule(zone, mode, system24Hour), style = type.bodyLarge)
+        event.Schedule(zone, mode, system24Hour, type.bodyLarge)
         if (event.location.isNotBlank()) {
             Text(stringResource(R.string.event_location), style = type.labelLarge, color = colors.primary)
             Text(event.location)

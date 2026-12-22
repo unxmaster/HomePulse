@@ -53,7 +53,6 @@ object BoardSize {
     val brand = 36.dp
     val panel = 500.dp
     val memoWidth = 480.dp
-    val agendaWidth = 420.dp
     val agendaTitle = 18.sp
     val forecastHeight = 252.dp
     val compactWidth = 600.dp

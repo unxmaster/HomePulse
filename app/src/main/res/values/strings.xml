@@ -54,7 +54,6 @@
     <string name="tomorrow">Tomorrow</string>
     <string name="all_day">All day</string>
     <string name="event_range">%1$s – %2$s</string>
-    <string name="event_schedule">%1$s · %2$s</string>
     <string name="event_when">%1$s\n%2$s</string>
     <string name="event_overnight">Starts: %1$s · %2$s\nEnds: %3$s · %4$s</string>
     <string name="open_event">View event details</string>

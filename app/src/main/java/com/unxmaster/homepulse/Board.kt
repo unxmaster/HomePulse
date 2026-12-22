@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -149,8 +150,10 @@ private fun Board(
                 if (actions != null) Header(actions, timer, compact)
                 val alignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f)
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = alignment) {
+                    val clockSize = minOf(maxWidth * if (portrait) 0.345f else 0.197f, maxHeight * 0.61f)
+                    val inset = clockSize * 0.048f
                     val clock: @Composable () -> Unit = {
-                        Clock(settings, now, system24Hour, portrait || agenda != null, weather, actions)
+                        Clock(settings, now, system24Hour, clockSize, inset, weather, actions)
                     }
                     if (agenda == null || actions == null) {
                         clock()
@@ -162,18 +165,20 @@ private fun Board(
                             }
                             AgendaPanel(
                                 agenda, now.toLocalDate(), settings.clockMode, system24Hour, actions.openEvent,
-                                Modifier.padding(vertical = Dimens.gap).heightIn(max = limit),
+                                Modifier.padding(start = inset, end = inset, top = Dimens.large, bottom = Dimens.gap)
+                                    .heightIn(max = limit),
                             )
                         }
                     } else {
-                        val width = minOf(maxWidth * 0.4f, Dimens.agendaWidth)
+                        val width = (maxWidth - Dimens.large) / 2
                         Box(
                             Modifier.fillMaxSize().absolutePadding(right = width + Dimens.large),
                             contentAlignment = alignment,
                         ) { clock() }
                         AgendaPanel(
                             agenda, now.toLocalDate(), settings.clockMode, system24Hour, actions.openEvent,
-                            Modifier.align(AbsoluteAlignment.CenterRight).width(width).padding(vertical = Dimens.small),
+                            Modifier.align(AbsoluteAlignment.CenterRight).width(width)
+                                .padding(horizontal = inset, vertical = Dimens.small),
                         )
                     }
                 }
@@ -247,7 +252,8 @@ private fun Clock(
     settings: BoardSettings,
     now: LocalDateTime,
     system24Hour: Boolean,
-    narrow: Boolean,
+    clockSize: Dp,
+    inset: Dp,
     weather: Weather,
     actions: BoardActions?,
 ) {
@@ -263,13 +269,11 @@ private fun Clock(
         Position.Right -> AbsoluteAlignment.Right
     }
     BoxWithConstraints {
-        val density = LocalDensity.current
-        val maxSize = with(density) {
-            minOf(maxWidth * if (narrow) 0.345f else 0.197f, maxHeight * 0.61f).toSp()
+        val maxSize = with(LocalDensity.current) {
+            minOf(clockSize, maxHeight * 0.61f).toSp()
         }.value.coerceAtLeast(Dimens.clockMin.value).sp
         val white = MaterialTheme.colorScheme.onSurface
         val shadow = boardTextShadow()
-        val inset = with(density) { maxSize.toDp() * 0.048f }
         val showWeather = settings.showWeather && (actions != null || weather is Weather.Current)
         val timerAction = if (actions == null) Modifier else Modifier.clickable(
             role = Role.Button, onClickLabel = stringResource(R.string.set_timer), onClick = actions.openTimer,

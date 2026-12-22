@@ -30,6 +30,7 @@ data class BoardSettings(
     val showWeather: Boolean = true,
     val locationExplained: Boolean = false,
     val showCalendar: Boolean = true,
+    val calendarRequested: Boolean = false,
 )
 
 data class ClockText(val digits: String, val period: String?)

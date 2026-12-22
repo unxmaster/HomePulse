@@ -156,7 +156,9 @@ private fun CustomizePanel(
                 }
                 Column {
                     Toggle(R.string.show_date, settings.showDate) { show -> onChange { it.copy(showDate = show) } }
-                    Toggle(R.string.show_calendar, settings.showCalendar) { show -> onChange { it.copy(showCalendar = show) } }
+                    Toggle(R.string.show_calendar, settings.showCalendar) { show ->
+                        onChange { it.copy(showCalendar = show, calendarRequested = false) }
+                    }
                     Toggle(R.string.show_memo, settings.showMemo) { show -> onChange { it.copy(showMemo = show) } }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)

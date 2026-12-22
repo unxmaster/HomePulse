@@ -92,6 +92,7 @@ class BoardRepository(
     private val showWeather = booleanPreferencesKey("show_weather")
     private val locationExplained = booleanPreferencesKey("location_explained")
     private val showCalendar = booleanPreferencesKey("show_calendar")
+    private val calendarRequested = booleanPreferencesKey("calendar_requested")
 
     private fun Preferences.read(): BoardSettings {
         val defaults = BoardSettings()
@@ -115,6 +116,7 @@ class BoardRepository(
             showWeather = this[showWeather] ?: defaults.showWeather,
             locationExplained = this[locationExplained] ?: defaults.locationExplained,
             showCalendar = this[showCalendar] ?: defaults.showCalendar,
+            calendarRequested = this[calendarRequested] ?: defaults.calendarRequested,
         )
     }
 
@@ -134,6 +136,7 @@ class BoardRepository(
             prefs[showWeather] = next.showWeather
             prefs[locationExplained] = next.locationExplained
             prefs[showCalendar] = next.showCalendar
+            prefs[calendarRequested] = next.calendarRequested
             if (next.city == null) {
                 prefs.remove(city)
                 prefs.remove(latitude)

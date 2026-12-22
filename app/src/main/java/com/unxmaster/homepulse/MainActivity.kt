@@ -80,6 +80,9 @@ class MainActivity : ComponentActivity() {
 private enum class Editor { Customize, Memo, Timer }
 private enum class LocationPrompt { Explain, Denied }
 
+private fun Context.hasCalendarAccess() =
+    ContextCompat.checkSelfPermission(this, READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
 private fun Context.tryLaunch(intent: Intent): Boolean = try {
     startActivity(intent)
     true
@@ -143,11 +146,12 @@ private fun HomePulse(viewModel: BoardViewModel) {
     var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
     val context = LocalContext.current
     var clockAccess by remember { mutableStateOf(false) }
-    var calendarAccess by remember { mutableStateOf(false) }
-    var calendarHelp by rememberSaveable { mutableStateOf(false) }
+    var calendarAccess by remember { mutableStateOf(context.hasCalendarAccess()) }
+    var requestingCalendar by rememberSaveable { mutableStateOf(false) }
+    var eventKey by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         clockAccess = context.hasClockAccess()
-        calendarAccess = ContextCompat.checkSelfPermission(context, READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+        calendarAccess = context.hasCalendarAccess()
         viewModel.setLocationAccess(if (context.hasWeatherPermission()) LocationAccess.Foreground else LocationAccess.None)
     }
     val watch = remember(clockAccess, timer?.clock) {
@@ -184,7 +188,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
     }
     val calendarPermission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         calendarAccess = granted
-        calendarHelp = !granted
+        requestingCalendar = false
     }
     val appSettings = rememberLauncherForActivityResult(StartActivityForResult()) {
         if (context.hasWeatherPermission()) useCurrentLocation()
@@ -209,14 +213,25 @@ private fun HomePulse(viewModel: BoardViewModel) {
             }
         } else {
             val weather by viewModel.weather.collectAsStateWithLifecycle()
+            val requestCalendar = settings.showCalendar && !calendarAccess && !settings.calendarRequested
+            LaunchedEffect(requestCalendar) {
+                if (requestCalendar && !requestingCalendar) {
+                    requestingCalendar = true
+                    calendarPermission.launch(READ_CALENDAR)
+                    viewModel.update { it.copy(calendarRequested = true) }
+                }
+            }
             val agenda = when {
                 !settings.showCalendar -> null
+                requestCalendar || requestingCalendar -> Agenda.Loading
                 !calendarAccess -> Agenda.PermissionRequired
                 else -> viewModel.agenda.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED).value
             }
+            val selectedEvent = (agenda as? Agenda.Upcoming)?.occurrence(eventKey)
             val chooseCity = { choosingCity = true }
-            LaunchedEffect(weather, settings.locationExplained) {
-                if (weather == Weather.PermissionRequired && settings.showWeather && settings.city == null &&
+            LaunchedEffect(weather, settings.locationExplained, requestCalendar, requestingCalendar) {
+                if (!requestCalendar && !requestingCalendar &&
+                    weather == Weather.PermissionRequired && settings.showWeather && settings.city == null &&
                     !settings.locationExplained && !context.hasWeatherPermission()
                 ) {
                     prompt = LocationPrompt.Explain
@@ -232,7 +247,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 actions = BoardActions(
                     customize = { editor = Editor.Customize },
                     editMemo = { editor = Editor.Memo },
-                    enableCalendar = { calendarPermission.launch(READ_CALENDAR) },
+                    openEvent = { eventKey = it.key },
                     openTimer = { editor = Editor.Timer },
                     openClockTimers = {
                         if (!context.tryLaunch(Intent(AlarmClock.ACTION_SHOW_TIMERS))) {
@@ -278,28 +293,12 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onClear = clearTimer,
                     onDismiss = { editor = null },
                 )
-                null -> if (error == null && !choosingCity && prompt == null && !showingForecast && !calendarHelp) {
+                null -> if (error == null && !choosingCity && prompt == null && !showingForecast && selectedEvent == null) {
                     KeepAwakeWhileCharging()
                 }
             }
-            if (calendarHelp) {
-                AlertDialog(
-                    onDismissRequest = { calendarHelp = false },
-                    title = { Text(stringResource(R.string.calendar_denied)) },
-                    text = { Text(stringResource(R.string.calendar_help)) },
-                    confirmButton = {
-                        TextButton({
-                            calendarHelp = false
-                            val uri = "package:${context.packageName}".toUri()
-                            if (!context.tryLaunch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))) {
-                                Toast.makeText(context, R.string.calendar_help, Toast.LENGTH_LONG).show()
-                            }
-                        }) { Text(stringResource(R.string.app_settings)) }
-                    },
-                    dismissButton = {
-                        TextButton({ calendarHelp = false }) { Text(stringResource(R.string.not_now)) }
-                    },
-                )
+            if (agenda is Agenda.Upcoming && selectedEvent != null) {
+                EventDialog(selectedEvent, agenda.zone, settings.clockMode, onDismiss = { eventKey = null })
             }
             if (showingForecast) {
                 ForecastDialog(settings, weather, viewModel::forecast, onDismiss = { showingForecast = false })

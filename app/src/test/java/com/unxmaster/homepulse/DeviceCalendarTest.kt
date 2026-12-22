@@ -1,6 +1,7 @@
 package com.unxmaster.homepulse
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
@@ -10,6 +11,19 @@ import java.util.Locale
 
 class DeviceCalendarTest {
     private val pacific = ZoneId.of("America/Los_Angeles")
+
+    @Test
+    fun `details follow the selected recurrence when the calendar changes`() {
+        val first = CalendarEvent(
+            7, "Walk", Instant.parse("2026-12-22T04:00:00Z"), Instant.parse("2026-12-22T04:45:00Z"), false,
+        )
+        val next = first.copy(begin = first.begin.plusSeconds(86400), end = first.end.plusSeconds(86400))
+        val updated = next.copy(location = "Park", description = "Bring water")
+        val agenda = Agenda.Upcoming(listOf(first, updated), pacific)
+
+        assertEquals(updated, agenda.occurrence(next.key))
+        assertNull(agenda.copy(events = listOf(first)).occurrence(next.key))
+    }
 
     @Test
     fun `all-day dates stay local through the final day even across a daylight saving change`() {

@@ -27,7 +27,9 @@ sealed interface Agenda {
     data object Loading : Agenda
     data object PermissionRequired : Agenda
     data object Unavailable : Agenda
-    data class Upcoming(val events: List<CalendarEvent>, val zone: ZoneId) : Agenda
+    data class Upcoming(val events: List<CalendarEvent>, val zone: ZoneId) : Agenda {
+        fun occurrence(key: String?) = key?.let { events.firstOrNull { event -> event.key == key } }
+    }
 }
 
 data class CalendarEvent(
@@ -36,7 +38,13 @@ data class CalendarEvent(
     val begin: Instant,
     val end: Instant,
     val allDay: Boolean,
+    val location: String = "",
+    val description: String = "",
+    val calendarName: String = "",
 ) {
+    // Recurrences share an event ID. Keep the occurrence, not its position in the list.
+    val key = "$id:$begin"
+
     // All-day timestamps encode calendar dates at UTC midnight, not instants in the user's zone.
     private fun localTime(time: Instant, zone: ZoneId) =
         if (allDay) time.atZone(UTC).toLocalDate().atStartOfDay(zone) else time.atZone(zone)
@@ -90,6 +98,7 @@ class DeviceCalendar(private val resolver: ContentResolver) {
         val projection = arrayOf(
             Instances.EVENT_ID, Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY,
             Instances.STATUS, Instances.SELF_ATTENDEE_STATUS,
+            Instances.EVENT_LOCATION, Instances.DESCRIPTION, Instances.CALENDAR_DISPLAY_NAME,
         )
         return Instances.query(resolver, projection, from.toEpochMilli(), to.toEpochMilli())?.use { rows ->
             buildList {
@@ -101,6 +110,8 @@ class DeviceCalendar(private val resolver: ContentResolver) {
                         CalendarEvent(
                             rows.getLong(0), rows.getString(1).orEmpty(), Instant.ofEpochMilli(rows.getLong(2)),
                             Instant.ofEpochMilli(rows.getLong(3)), rows.getInt(4) != 0,
+                            location = rows.getString(7).orEmpty(), description = rows.getString(8).orEmpty(),
+                            calendarName = rows.getString(9).orEmpty(),
                         ),
                     )
                 }

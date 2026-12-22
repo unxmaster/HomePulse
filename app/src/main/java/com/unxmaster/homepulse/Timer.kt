@@ -1,6 +1,10 @@
 package com.unxmaster.homepulse
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.provider.AlarmClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,11 +43,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,12 +77,40 @@ fun TimerDialog(
     clockAccess: Boolean,
     synced: Boolean,
     onClockAccess: () -> Unit,
-    onStart: (Int) -> Unit,
+    onStart: (Int, ComponentName?) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val packages = LocalContext.current.packageManager
+    val choices = remember(packages) {
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+        val resolved = intent.resolveActivity(packages)
+        val apps = packages.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .associate { ComponentName(it.activityInfo.packageName, it.activityInfo.name) to it.loadLabel(packages).toString() }
+        // A resolver activity can open successfully without the user ever selecting a Clock.
+        if (resolved != null && resolved in apps) mapOf(resolved to apps.getValue(resolved)) else apps
+    }
+    var pending by rememberSaveable { mutableStateOf<Int?>(null) }
     Dialog(onDismissRequest = onDismiss) {
-        TimerPanel(timer, clockAccess, synced, onClockAccess, onStart, onClear, onDismiss)
+        TimerPanel(timer, clockAccess, synced, onClockAccess, onStart = { seconds ->
+            if (choices.size > 1) pending = seconds else onStart(seconds, choices.keys.singleOrNull())
+        }, onClear, onDismiss)
+    }
+    pending?.let { seconds ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(stringResource(R.string.choose_clock)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    choices.forEach { (component, label) ->
+                        TextButton({ onStart(seconds, component) }, Modifier.fillMaxWidth()) {
+                            Text(if (choices.values.count { it == label } > 1) "$label (${component.packageName})" else label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ pending = null }) { Text(stringResource(R.string.back_to_timer)) } },
+        )
     }
 }
 
@@ -120,14 +157,15 @@ internal fun TimerPanel(
                 }
                 if (duration == null && hours.currentPage == 24) {
                     Text(stringResource(R.string.timer_range), color = MaterialTheme.colorScheme.error)
-                } else if (onClockAccess == null) {
-                    Text(
-                        stringResource(R.string.screen_saver_timer_hint),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 } else {
+                    val hint = when {
+                        onClockAccess == null -> R.string.screen_saver_timer_hint
+                        sentToClock -> R.string.clock_timer_running
+                        timer != null -> R.string.silent_timer_hint
+                        else -> R.string.clock_timer_hint
+                    }
                     Text(
-                        stringResource(if (sentToClock) R.string.clock_timer_running else R.string.clock_timer_hint),
+                        stringResource(hint),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -244,7 +282,9 @@ fun TimerReadout(timer: BoardTimer, compact: Boolean, actions: BoardActions) = k
                 )
                 Text(stringResource(R.string.done), style = type.labelLarge)
             } else {
-                if (timer.pausedSeconds != null) {
+                if (!timer.sentToClock && actions.exitScreenSaver == null) {
+                    Text(stringResource(R.string.silent_timer), color = colors.primary, style = type.labelLarge)
+                } else if (timer.pausedSeconds != null) {
                     Text(stringResource(R.string.timer_paused), color = colors.primary, style = type.labelLarge)
                 } else {
                     CircularProgressIndicator(
@@ -281,7 +321,7 @@ fun ScreenSaverTimerPreview() {
 @Composable
 fun ClockTimerPreview() {
     HomePulseTheme {
-        TimerPanel(BoardTimer(60, SystemClock.elapsedRealtime(), ClockTarget(null, "HomePulse")), true, true, {}, {}, {}, {})
+        TimerPanel(BoardTimer(60, SystemClock.elapsedRealtime(), ClockTarget("clock", "HomePulse")), true, true, {}, {}, {}, {})
     }
 }
 
@@ -289,7 +329,7 @@ fun ClockTimerPreview() {
 @Composable
 fun PausedTimerPreview() {
     HomePulseTheme {
-        TimerReadout(BoardTimer(5400, 0, ClockTarget(null, "HomePulse"), pausedSeconds = 4202), true, previewActions)
+        TimerReadout(BoardTimer(5400, 0, ClockTarget("clock", "HomePulse"), pausedSeconds = 4202), true, previewActions)
     }
 }
 

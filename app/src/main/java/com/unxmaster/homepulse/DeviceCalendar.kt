@@ -8,7 +8,9 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Instances
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
@@ -17,11 +19,14 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.transformLatest
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset.UTC
 import java.time.ZonedDateTime
+import kotlin.time.Duration.Companion.minutes
 
 private const val AgendaDays = 7L
 
@@ -73,6 +78,41 @@ internal fun upcomingEvents(events: List<CalendarEvent>, now: ZonedDateTime): Li
         .toList()
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun observeWeek(
+    changes: Flow<Unit>,
+    calendarIds: Flow<Set<String>?>,
+    readWeek: (LocalDate, ZoneId, Set<String>?) -> Agenda.Upcoming?,
+): Flow<Agenda> {
+    val days = minuteTicks().map { it.toLocalDate() to ZoneId.systemDefault() }.distinctUntilChanged()
+    return combine(changes, days, calendarIds) { _, (day, zone), ids -> Triple(day, zone, ids) }
+        .transformLatest { (day, zone, ids) ->
+            // A calendar change or new selection supersedes a pending retry.
+            while (true) {
+                val week = try {
+                    readWeek(day, zone, ids) ?: Agenda.Unavailable
+                } catch (_: SecurityException) {
+                    Agenda.PermissionRequired
+                } catch (_: SQLiteException) {
+                    Agenda.Unavailable
+                } catch (_: IllegalArgumentException) {
+                    Agenda.Unavailable
+                }
+                emit(week)
+                if (week != Agenda.Unavailable) break
+                delay(1.minutes)
+            }
+        }.retryWhen { error, _ ->
+            // If attaching the observer itself failed, there is no live subscription to keep.
+            if (error !is SQLiteException && error !is IllegalArgumentException) return@retryWhen false
+            emit(Agenda.Unavailable)
+            delay(1.minutes)
+            true
+        }.catch { error ->
+            if (error is SecurityException) emit(Agenda.PermissionRequired) else throw error
+        }
+}
+
 class DeviceCalendar(private val resolver: ContentResolver) {
     private fun changes() = callbackFlow {
         val observer = object : ContentObserver(null) {
@@ -86,17 +126,10 @@ class DeviceCalendar(private val resolver: ContentResolver) {
     }.conflate()
 
     fun agenda(calendarIds: Flow<Set<String>?>): Flow<Agenda> {
-        val days = minuteTicks().map { it.toLocalDate() to ZoneId.systemDefault() }.distinctUntilChanged()
-        val week = combine(changes(), days, calendarIds) { _, (day, zone), ids -> readWeek(day, zone, ids) }
+        val week = observeWeek(changes(), calendarIds, ::readWeek)
         return combine(week, minuteTicks()) { snapshot, _ ->
-            if (snapshot == null) Agenda.Unavailable
+            if (snapshot !is Agenda.Upcoming) snapshot
             else snapshot.copy(events = upcomingEvents(snapshot.events, ZonedDateTime.now(snapshot.zone)))
-        }.catch { error ->
-            when (error) {
-                is SecurityException -> emit(Agenda.PermissionRequired)
-                is SQLiteException, is IllegalArgumentException -> emit(Agenda.Unavailable)
-                else -> throw error
-            }
         }.flowOn(Dispatchers.IO)
     }
 

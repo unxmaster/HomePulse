@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import java.io.Serializable
 
-data class ClockTarget(val packageName: String?, val label: String) : Serializable
+data class ClockTarget(val packageName: String, val label: String) : Serializable
 
 internal sealed interface ClockTime {
     data class Running(val deadlineMillis: Long) : ClockTime

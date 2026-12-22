@@ -1,5 +1,13 @@
 package com.unxmaster.homepulse
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -11,6 +19,58 @@ import java.util.Locale
 
 class DeviceCalendarTest {
     private val pacific = ZoneId.of("America/Los_Angeles")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a transient observer registration failure reattaches without reopening the board`() = runTest {
+        var attempts = 0
+        val changes = flow {
+            if (++attempts == 1) throw IllegalArgumentException("Provider unavailable")
+            emit(Unit)
+        }
+        val week = Agenda.Upcoming(emptyList(), pacific)
+        val results = observeWeek(changes, flowOf(null)) { _, _, _ -> week }.take(2).toList()
+        assertEquals(listOf(Agenda.Unavailable, week), results)
+        assertEquals(60_000L, currentTime)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a failed query retries and an observer change interrupts the next retry`() = runTest {
+        val changes = flow {
+            emit(Unit)
+            delay(61_000)
+            emit(Unit)
+        }
+        val week = Agenda.Upcoming(emptyList(), pacific)
+        var reads = 0
+        val results = observeWeek(changes, flowOf(null)) { _, _, _ ->
+            when (++reads) {
+                1 -> throw IllegalArgumentException("Provider unavailable")
+                2 -> null
+                else -> week
+            }
+        }.take(3).toList()
+        assertEquals(listOf(Agenda.Unavailable, Agenda.Unavailable, week), results)
+        assertEquals(61_000, currentTime)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `revoked access does not poll but a new selection refreshes the same subscription`() = runTest {
+        val ids = flow {
+            emit(setOf("1"))
+            delay(90_000)
+            emit(setOf("2"))
+        }
+        val week = Agenda.Upcoming(emptyList(), pacific)
+        val results = observeWeek(flowOf(Unit), ids) { _, _, selection ->
+            if (selection == setOf("1")) throw SecurityException("Calendar permission revoked")
+            week
+        }.take(2).toList()
+        assertEquals(listOf(Agenda.PermissionRequired, week), results)
+        assertEquals(90_000, currentTime)
+    }
 
     @Test
     fun `calendar selection uses visible IDs even for duplicate names and missing sources`() {

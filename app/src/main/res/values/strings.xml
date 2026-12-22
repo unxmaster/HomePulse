@@ -46,8 +46,12 @@
     <string name="clock_manage_access">Manage access</string>
     <string name="clock_access_unavailable">Couldn’t open notification access. Check Android Settings.</string>
     <string name="timer_paused">Paused</string>
-    <string name="clock_timer_hint">Clock handles the alert. Tap the countdown to open Clock.</string>
-    <string name="clock_timer_running">Hiding the countdown or starting another timer won’t stop the current one in Clock.</string>
+    <string name="choose_clock">Choose a Clock app</string>
+    <string name="back_to_timer">Back to timer</string>
+    <string name="clock_timer_hint">HomePulse will ask Clock to start the timer. Check Clock to confirm the alert.</string>
+    <string name="clock_timer_running">Timer requested. Tap the countdown to check Clock. Hiding the countdown won’t stop a timer in Clock.</string>
+    <string name="silent_timer">Silent</string>
+    <string name="silent_timer_hint">This countdown is silent. No alarm was set in Clock.</string>
     <string name="clock_unavailable">Couldn’t start a timer in Clock. HomePulse will show a silent countdown only.</string>
     <string name="clock_timers_unavailable">Couldn’t open the timer list. Open your Clock app to manage the timer.</string>
     <string name="timer_finished">Time’s up</string>

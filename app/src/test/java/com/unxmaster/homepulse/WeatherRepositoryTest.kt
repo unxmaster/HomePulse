@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -11,7 +12,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.net.URI
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WeatherRepositoryTest {
@@ -203,11 +206,40 @@ class WeatherRepositoryTest {
     @Test
     fun `rate limits back off before recovery`() = runTest {
         var attempt = 0
-        val limited = WeatherRepository {
+        val limited = WeatherRepository(elapsedMillis = { currentTime }) {
             if (++attempt == 1) throw WeatherApiException(429)
             rain
         }
         assertEquals(listOf(Weather.Loading, Weather.QuotaExceeded, current), limited.current(city).take(3).toList())
         assertEquals(3_600_000L, currentTime)
+    }
+
+    @Test
+    fun `resubscribing and opening another tab cannot reset or extend the rate limit`() = runTest {
+        val requests = mutableListOf<Long>()
+        val repository = WeatherRepository(elapsedMillis = { currentTime }) {
+            requests += currentTime
+            if (requests.size == 1) throw WeatherApiException(429)
+            rain
+        }
+        assertEquals(Weather.QuotaExceeded, repository.current(city).first { it != Weather.Loading })
+        advanceTimeBy(248)
+        assertEquals(Weather.QuotaExceeded, repository.current(city).first { it != Weather.Loading })
+        val error = runCatching { repository.forecast(paris, ForecastPeriod.Hourly) }.exceptionOrNull()
+        assertTrue(error is WeatherApiException && error.status == 429)
+        advanceTimeBy(1_800_000)
+        assertEquals(current, repository.current(city).first { it is Weather.Current })
+        assertEquals(listOf(0L, 3_600_000L), requests)
+    }
+
+    @Test
+    fun `forecasts expire at local midnight and every quarter hour in the returned zone`() = runTest {
+        val repository = WeatherRepository { rain.replaceFirst("{", """{"timezone":"Europe/Paris",""") }
+        val weather = repository.current(city).first { it is Weather.Current } as Weather.Current
+        val start = Instant.parse("2026-12-31T22:59:30Z")
+        val windows = forecastWindows(weather.zone) { start.plusMillis(currentTime) }.take(3).toList()
+        val midnight = LocalDateTime.parse("2027-01-01T00:00")
+        assertEquals(listOf(midnight.minusMinutes(15), midnight, midnight.plusMinutes(15)), windows)
+        assertEquals(930_000L, currentTime)
     }
 }

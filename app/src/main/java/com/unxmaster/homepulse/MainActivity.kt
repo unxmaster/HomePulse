@@ -103,21 +103,20 @@ private fun Context.openScreenSaverSettings() {
     Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 }
 
-private fun Context.startTimer(seconds: Int): BoardTimer {
+private fun Context.startTimer(seconds: Int, component: ComponentName?): BoardTimer {
     val label = getString(R.string.clock_timer_label, UUID.randomUUID().toString().take(6))
     val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+        .setComponent(component)
         .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
         .putExtra(AlarmClock.EXTRA_MESSAGE, label)
         .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-    val resolved = intent.resolveActivity(packageManager)?.packageName
-    // A system chooser is not a Clock app. Don't observe it when there is no default.
-    val packageName = resolved?.takeIf { name ->
-        packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-            .any { it.activityInfo.packageName == name }
+    val target = if (component != null && tryLaunch(intent)) {
+        ClockTarget(component.packageName, label)
+    } else {
+        Toast.makeText(this, R.string.clock_unavailable, Toast.LENGTH_LONG).show()
+        null
     }
-    val sent = tryLaunch(intent)
-    if (!sent) Toast.makeText(this, R.string.clock_unavailable, Toast.LENGTH_LONG).show()
-    return BoardTimer(seconds, SystemClock.elapsedRealtime(), if (sent) ClockTarget(packageName, label) else null)
+    return BoardTimer(seconds, SystemClock.elapsedRealtime(), target)
 }
 
 private fun Context.hasClockAccess(): Boolean =
@@ -162,7 +161,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
         viewModel.setLocationAccess(if (context.hasWeatherPermission()) LocationAccess.Foreground else LocationAccess.None)
     }
     val watch = remember(clockAccess, timer?.clock) {
-        timer?.clock?.takeIf { clockAccess && it.packageName != null }?.let { ClockWatch(it, timer?.notificationKey) }
+        timer?.clock?.takeIf { clockAccess }?.let { ClockWatch(it, timer?.notificationKey) }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var synced by remember(watch) { mutableStateOf(false) }
@@ -257,7 +256,8 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     openEvent = { eventKey = it.key },
                     openTimer = { editor = Editor.Timer },
                     openClockTimers = {
-                        if (!context.tryLaunch(Intent(AlarmClock.ACTION_SHOW_TIMERS))) {
+                        val intent = Intent(AlarmClock.ACTION_SHOW_TIMERS).setPackage(timer?.clock?.packageName)
+                        if (!context.tryLaunch(intent)) {
                             Toast.makeText(context, R.string.clock_timers_unavailable, Toast.LENGTH_LONG).show()
                         }
                     },
@@ -281,21 +281,14 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onScreenSaver = context::openScreenSaverSettings,
                     onDismiss = { editor = null },
                 )
-                Editor.Memo -> MemoDialog(
-                    settings.memo,
-                    onSave = { memo ->
-                        viewModel.update { it.copy(memo = memo) }
-                        editor = null
-                    },
-                    onDismiss = { editor = null },
-                )
+                Editor.Memo -> MemoDialog(settings.memo, viewModel::saveMemo, onDismiss = { editor = null })
                 Editor.Timer -> TimerDialog(
                     timer = timer,
                     clockAccess = clockAccess,
                     synced = synced,
                     onClockAccess = context::openClockAccess,
-                    onStart = { seconds ->
-                        timer = context.startTimer(seconds)
+                    onStart = { seconds, component ->
+                        timer = context.startTimer(seconds, component)
                         editor = null
                     },
                     onClear = clearTimer,

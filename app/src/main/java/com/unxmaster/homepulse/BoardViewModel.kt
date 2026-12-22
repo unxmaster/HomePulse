@@ -33,7 +33,7 @@ class BoardViewModel(
     private val repository: BoardRepository,
     private val deviceLocation: DeviceLocation,
     calendar: DeviceCalendar,
-    private val weatherRepository: WeatherRepository = WeatherRepository(),
+    private val weatherRepository: WeatherRepository,
 ) : ViewModel() {
     private val retry = Channel<Unit>(Channel.CONFLATED)
     val board = repository.settings
@@ -89,27 +89,32 @@ class BoardViewModel(
         _saveError.value = null
     }
 
-    fun update(change: (BoardSettings) -> BoardSettings) = save { repository.update(change) }
+    fun update(change: (BoardSettings) -> BoardSettings) {
+        viewModelScope.launch { save { repository.update(change) } }
+    }
+
+    suspend fun saveMemo(memo: String) = save { repository.update { it.copy(memo = memo) } }
 
     fun replacePhotos(photos: List<String>) {
         // The system document picker fallback cannot enforce the Photo Picker limit.
         if (photos.size > MaxPhotos) _saveError.value = SaveError.TooManyPhotos
-        else save { repository.replacePhotos(photos) }
+        else viewModelScope.launch { save { repository.replacePhotos(photos) } }
     }
 
-    private fun save(action: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                action()
-            } catch (error: IOException) {
-                _saveError.value = SaveError.Storage
-            } catch (error: SecurityException) {
-                _saveError.value = SaveError.PhotoAccess
-            }
-        }
+    private suspend fun save(action: suspend () -> Unit): Boolean = try {
+        action()
+        true
+    } catch (error: IOException) {
+        _saveError.value = SaveError.Storage
+        false
+    } catch (error: SecurityException) {
+        _saveError.value = SaveError.PhotoAccess
+        false
     }
 
     companion object {
+        // The board and dream use the same Open-Meteo quota, even across lifecycle restarts.
+        private val sharedWeather = WeatherRepository()
         val Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
@@ -117,6 +122,7 @@ class BoardViewModel(
                     BoardRepository(app.boardStore, PickerAccess(app.contentResolver)),
                     DeviceLocation(app),
                     DeviceCalendar(app.contentResolver),
+                    sharedWeather,
                 )
             }
         }

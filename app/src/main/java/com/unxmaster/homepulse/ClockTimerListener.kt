@@ -30,7 +30,7 @@ class ClockTimerListener : NotificationListenerService() {
         subscription?.cancel()
         subscription = CoroutineScope(Dispatchers.Main.immediate).launch {
             watch.collect { current ->
-                if (current?.target?.packageName != null) {
+                if (current != null) {
                     try {
                         activeNotifications.forEach { onNotificationPosted(it) }
                     } catch (error: SecurityException) {

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.IOException
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -173,24 +174,31 @@ internal fun ForecastContent(
 ) {
     val current = (weather as? Weather.Current)?.takeIf { it.city == settings.city }
     val (period, selectPeriod) = rememberSaveable { mutableStateOf(ForecastPeriod.Daily) }
-    val forecasts = remember(current?.coordinates) { mutableStateMapOf<ForecastPeriod, List<ForecastEntry>>() }
-    var failed by remember(current?.coordinates, period) { mutableStateOf(false) }
-    LaunchedEffect(current?.coordinates, period, failed) {
-        if (current == null || failed || period in forecasts) return@LaunchedEffect
+    if (current == null) {
+        val message = when (weather) {
+            Weather.Loading -> R.string.weather_loading
+            Weather.QuotaExceeded -> R.string.weather_quota
+            else -> R.string.weather_unavailable
+        }
+        Text(stringResource(message))
+        return
+    }
+    val window by remember(current.zone) { forecastWindows(current.zone) }.collectAsStateWithLifecycle(null)
+    val forecasts = remember(current.coordinates, window) { mutableStateMapOf<ForecastPeriod, List<ForecastEntry>>() }
+    var failed by remember(current.coordinates, window, period) { mutableStateOf(false) }
+    LaunchedEffect(current.coordinates, window, period, failed) {
+        if (window == null || failed || period in forecasts) return@LaunchedEffect
         try {
             forecasts[period] = load(current.coordinates, period)
         } catch (_: IOException) {
             failed = true
         }
     }
-    if (current != null) {
-        ForecastPanel(
-            current, settings, period, forecasts[period], failed,
-            onSelect = selectPeriod, onRetry = { failed = false },
-        )
-    } else {
-        Text(stringResource(if (weather == Weather.Loading) R.string.weather_loading else R.string.weather_unavailable))
-    }
+    ForecastPanel(
+        current, settings, period, forecasts[period], failed,
+        today = window?.toLocalDate()?.takeIf { current.zone != null },
+        onSelect = selectPeriod, onRetry = { failed = false },
+    )
 }
 
 @Composable
@@ -200,6 +208,7 @@ private fun ForecastPanel(
     period: ForecastPeriod,
     entries: List<ForecastEntry>?,
     failed: Boolean,
+    today: LocalDate?,
     onSelect: (ForecastPeriod) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -233,7 +242,7 @@ private fun ForecastPanel(
                     TextButton(onRetry) { Text(stringResource(R.string.retry)) }
                 }
                 entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                else -> key(period) { ForecastRows(entries, settings) }
+                else -> key(period) { ForecastRows(entries, settings, today) }
             }
         }
     }
@@ -267,7 +276,7 @@ private fun CurrentConditions(current: Weather.Current, fahrenheit: Boolean) {
 }
 
 @Composable
-private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings) {
+private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings, today: LocalDate?) {
     val locale = LocalConfiguration.current.locales[0]
     val system24Hour = DateFormat.is24HourFormat(LocalContext.current)
     val colors = MaterialTheme.colorScheme
@@ -275,7 +284,7 @@ private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings) 
         Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Dimens.gap),
     ) {
-        entries.forEachIndexed { index, entry ->
+        entries.forEach { entry ->
             Row(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.small),
                 verticalAlignment = Alignment.CenterVertically,
@@ -288,7 +297,7 @@ private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings) 
                 when (entry) {
                     is ForecastDay -> {
                         Text(
-                            if (index == 0) stringResource(R.string.today)
+                            if (entry.date == today) stringResource(R.string.today)
                             else entry.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
                             modifier = Modifier.weight(1f),
                         )
@@ -339,7 +348,7 @@ private fun ForecastPreview(period: ForecastPeriod) {
         Surface {
             Column(Modifier.padding(Dimens.large)) {
                 val settings = BoardSettings(clockMode = ClockMode.Twelve, fahrenheit = false)
-                ForecastPanel(current, settings, period, entries, false, {}, {})
+                ForecastPanel(current, settings, period, entries, false, date, {}, {})
             }
         }
     }

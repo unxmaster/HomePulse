@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import com.unxmaster.homepulse.BoardSize as Dimens
@@ -69,7 +69,7 @@ internal class ScreenSaverSession(onExit: () -> Unit, canReadCalendar: () -> Boo
 
     suspend fun alertAtDeadline(now: () -> Long, alert: suspend () -> Unit) {
         val current = timer ?: return
-        current.ticks(now).first { it == 0 }
+        delay(current.startedAtMillis + current.durationSeconds * 1_000L - now())
         if (timer != current) return
         dismiss()
         alert()

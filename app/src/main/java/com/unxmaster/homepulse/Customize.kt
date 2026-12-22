@@ -37,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,20 +55,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.ZoneId
 import com.unxmaster.homepulse.BoardSize as Dimens
 
 @Composable
-fun MemoDialog(memo: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+fun MemoDialog(memo: String, onSave: suspend (String) -> Boolean, onDismiss: () -> Unit) {
     var draft by rememberSaveable { mutableStateOf(memo) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(if (memo.isEmpty()) R.string.add_memo else R.string.edit_memo)) },
         text = {
             OutlinedTextField(
                 draft, onValueChange = { if (it.length <= MaxMemoLength) draft = it },
                 modifier = Modifier.fillMaxWidth(),
+                readOnly = saving,
                 label = { Text(stringResource(R.string.memo_hint)) },
                 minLines = 2, maxLines = 5,
                 supportingText = {
@@ -74,9 +80,17 @@ fun MemoDialog(memo: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
                 },
             )
         },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TextButton(onDismiss, enabled = !saving) { Text(stringResource(R.string.cancel)) } },
         confirmButton = {
-            Button({ onSave(draft.trim()) }, enabled = memo.isNotEmpty() || draft.isNotBlank()) {
+            Button(
+                onClick = {
+                    saving = true
+                    scope.launch {
+                        if (onSave(draft.trim())) onDismiss() else saving = false
+                    }
+                },
+                enabled = !saving && (memo.isNotEmpty() || draft.isNotBlank()),
+            ) {
                 Text(stringResource(if (draft.isBlank() && memo.isNotEmpty()) R.string.clear else R.string.save))
             }
         },

@@ -12,14 +12,14 @@ For command-line builds, point `JAVA_HOME` at a compatible JDK (17 or the Androi
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\apk\debug\app-debug.apk`. The JVM tests cover clock and slideshow timing, saved preferences, photo grants, weather updates, forecasts and error recovery.
+On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\apk\debug\app-debug.apk`. JVM tests include Compose interactions and a Robolectric-hosted screen saver with simulated calendar, lock and charging changes. No device is required. The first run downloads the Android test runtime.
 
 ## Use the board
 
 - Tap the **sliders icon** at the top right to customize the scene, time format, date, memo and upcoming events. Changes save automatically.
-- Tap the **clock**, then swipe up or down on the hours, minutes or seconds, or tap the arrows to adjust one step at a time. Choose a duration from one second to 24 hours and tap **Start**. HomePulse asks Android’s default Clock app to start a timer and shows a countdown at the top of the board. Clock handles the alert, even when HomePulse is in the background. If no compatible app can be opened, HomePulse tells you and shows a silent countdown instead.
+- Tap the **clock**, then swipe the hours, minutes or seconds, or tap the arrows. Choose one second to 24 hours and tap **Start**. HomePulse asks the default Clock app to start a timer. If several apps are available without a default, choose one or go back without starting a countdown. Check Clock to confirm the alarm. If no app can be opened, HomePulse shows a **Silent** countdown with no alarm.
 - Tap the countdown to manage the timer in **Clock**. Tap the main clock to **Hide countdown** or **Start another**. Neither stops the original timer in Clock. **Time’s up** dismisses only the board display.
-- Tap **Add memo** or the full-width note at the bottom of the board to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
+- Tap **Add memo** or the full-width note at the bottom of the board to edit up to 160 characters. If saving fails, the draft stays open for retry. Save an empty note to clear it. Hiding a note preserves its text.
 - With **Show upcoming events** enabled, choose **Clock and events layout** in Customize. In landscape, put the clock on either side with events opposite, or center both with events below the clock. In portrait, events stay below the clock and weather.
 - Allow Android’s calendar permission to see ongoing and upcoming events for today and the next six days. **Customize → Calendars** lets you choose one or more visible device calendars. All are included by default. HomePulse saves only the selected calendar IDs, not their contents. The board shows titles, dates and times. Tap an event to see its full details in larger text, including the calendar name, location and notes when available.
 - Timed events follow the device time zone and board clock format; all-day events retain their calendar dates. Turn off **Customize → Show upcoming events** to hide the agenda and stop reads. If you declined access, enable Calendar in **Android Settings → Apps → HomePulse → Permissions**. HomePulse never writes, saves or sends calendar entries.
@@ -38,7 +38,7 @@ At the end time, a charging board that’s still open can stay awake again. Home
 
 Tap the **clock → Sync with Clock**, then allow **HomePulse timer sync** in Android's notification access settings. Leave Clock's timer notifications enabled. Return to the board and start a timer. The setup window shows **Synced with Clock** when HomePulse can match its timer. Pause, resume, extend or cancel it in Clock; the board follows supported changes when you return. **Manage access** opens the same settings to revoke access.
 
-Android grants broad notification access. HomePulse filters by user and default Clock package before inspecting notification content. It matches the current board timer by its unique **HomePulse #…** label and notification key. Notification content is neither saved nor shared. Hiding the countdown stops tracking it.
+Android grants broad notification access. HomePulse filters by user and the selected Clock package before inspecting notification content. It matches the current board timer by its unique **HomePulse #…** label and notification key. Notification content is neither saved nor shared. Hiding the countdown stops tracking it.
 
 Android has no general timer query API. Sync needs an identifiable countdown notification; grouped timers, hidden labels, unrecognized pause text or some Clock apps may not work. Without a match, the board uses its last known timing. Only Clock can confirm whether its timer is running.
 
@@ -46,7 +46,7 @@ Android has no general timer query API. Sync needs an identifiable countdown not
 
 Allow approximate location for local weather, or **Choose city** to search by city or postal code without location access. A saved city overrides the device location until you select **Use current location**. In **Customize**, switch units or turn off **Show weather** to stop updates without losing settings.
 
-Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse opens **Daily** with seven days of highs and lows. Switch to **Hourly** for the next 24 hours in the board location's local time. Each tab loads on demand and reuses its results while the window stays open.
+Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse opens **Daily** with seven days of highs and lows. Switch to **Hourly** for the next 24 hours in the board location's local time. Tabs load on demand. The open forecast refreshes every quarter hour, and **Today** follows the forecast location’s date.
 
 Current, daily and hourly requests use [Open-Meteo](https://open-meteo.com/) with `models=best_match` and `timezone=auto`. Weather data and [GeoNames](https://www.geonames.org/) city data are provided under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HomePulse formats conditions, rounds readings and converts units for display. The free API is for [non-commercial use](https://open-meteo.com/en/terms) and has rate limits.
 

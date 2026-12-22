@@ -435,7 +435,7 @@ fun TimerBoardPreview() {
         Board(
             BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
             false, null, previewActions, Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
-            timer = BoardTimer(5400, SystemClock.elapsedRealtime() - 1_077_000, ClockTarget(null, "HomePulse")),
+            timer = BoardTimer(5400, SystemClock.elapsedRealtime() - 1_077_000, ClockTarget("clock", "HomePulse")),
         )
     }
 }

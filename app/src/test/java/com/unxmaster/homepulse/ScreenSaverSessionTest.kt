@@ -50,6 +50,20 @@ class ScreenSaverSessionTest {
     }
 
     @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `stopping the alarm wait cancels it and resuming waits only the remaining time`() = runTest {
+        val session = ScreenSaverSession({}, { false })
+        session.startTimer(4, currentTime)
+        val wait = launch { session.alertAtDeadline({ currentTime }) { error("Stopped alarm played") } }
+        advanceTimeBy(1_250)
+        wait.cancel()
+        advanceTimeBy(2_100)
+        var alertedAt: Long? = null
+        session.alertAtDeadline({ currentTime }) { alertedAt = currentTime }
+        assertEquals(4_000L, alertedAt)
+    }
+
+    @Test
     fun `timer stays in the saver across panels and clearing it leaves the board open`() {
         val session = ScreenSaverSession({ error("Unexpected exit") }, { false })
         session.actions.openTimer()

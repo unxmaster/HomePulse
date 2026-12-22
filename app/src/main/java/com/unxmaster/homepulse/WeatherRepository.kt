@@ -1,8 +1,11 @@
 package com.unxmaster.homepulse
 
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
@@ -11,8 +14,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.time.DateTimeException
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.minutes
 
@@ -55,12 +61,24 @@ sealed interface Weather {
         val code: Int,
         val daytime: Boolean,
         val details: WeatherDetails = WeatherDetails(),
+        val zone: ZoneId? = null,
     ) : Weather
 }
 
+internal fun forecastWindows(zone: ZoneId?, now: () -> Instant = Instant::now) =
+    minuteTicks { LocalDateTime.ofInstant(now(), zone ?: ZoneOffset.UTC) }
+        .map { it.toLocalDate().atTime(it.hour, it.minute / 15 * 15) }
+        .distinctUntilChanged()
+
 class WeatherApiException(val status: Int) : IOException("Open-Meteo request failed ($status)")
 
-class WeatherRepository(private val fetch: suspend (String) -> String = ::download) {
+class WeatherRepository(
+    private val elapsedMillis: () -> Long = SystemClock::elapsedRealtime,
+    private val fetch: suspend (String) -> String = ::download,
+) {
+    @Volatile private var retryAtMillis: Long? = null
+    private fun cooldownMillis() = retryAtMillis?.let { (it - elapsedMillis()).coerceAtLeast(0) } ?: 0L
+
     suspend fun searchCities(query: String): List<City> {
         val name = URLEncoder.encode(query.trim(), "UTF-8")
         return request("https://geocoding-api.open-meteo.com/v1/search?name=$name&count=5") { json ->
@@ -82,12 +100,16 @@ class WeatherRepository(private val fetch: suspend (String) -> String = ::downlo
         }
         emit(Weather.Loading)
         while (true) {
-            val coordinates = city?.let { Coordinates(it.latitude, it.longitude) } ?: locate?.invoke()
-            val weather = if (coordinates == null) Weather.LocationUnavailable else conditions(city, coordinates)
+            val weather = if (cooldownMillis() > 0) {
+                Weather.QuotaExceeded
+            } else {
+                val coordinates = city?.let { Coordinates(it.latitude, it.longitude) } ?: locate?.invoke()
+                if (coordinates == null) Weather.LocationUnavailable else conditions(city, coordinates)
+            }
             emit(weather)
             when (weather) {
                 Weather.Unavailable, Weather.LocationUnavailable -> delay(1.minutes)
-                Weather.QuotaExceeded -> delay(60.minutes)
+                Weather.QuotaExceeded -> delay(cooldownMillis())
                 else -> delay(15.minutes)
             }
         }
@@ -107,6 +129,7 @@ class WeatherRepository(private val fetch: suspend (String) -> String = ::downlo
                     data.optInt("relative_humidity_2m", -1).takeIf { it in 0..100 },
                     data.optDouble("wind_speed_10m").takeIf { it.isFinite() && it >= 0 },
                 ),
+                zone = response.optString("timezone").takeIf(String::isNotBlank)?.let(ZoneId::of),
             )
         }
     } catch (error: WeatherApiException) {
@@ -140,9 +163,15 @@ class WeatherRepository(private val fetch: suspend (String) -> String = ::downlo
         }
 
     private suspend fun <T> lookup(point: Coordinates, query: String, parse: (JSONObject) -> T): T {
+        if (cooldownMillis() > 0) throw WeatherApiException(429)
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${point.latitude}&longitude=${point.longitude}" +
             "&models=best_match&timezone=auto&temperature_unit=celsius&wind_speed_unit=kmh&$query"
-        return request(url, parse)
+        return try {
+            request(url, parse)
+        } catch (error: WeatherApiException) {
+            if (error.status == 429) retryAtMillis = elapsedMillis() + 60.minutes.inWholeMilliseconds
+            throw error
+        }
     }
 
     private suspend fun <T> request(url: String, parse: (JSONObject) -> T): T {

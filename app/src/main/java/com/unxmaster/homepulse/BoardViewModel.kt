@@ -89,16 +89,18 @@ class BoardViewModel(
         _saveError.value = null
     }
 
-    fun update(change: (BoardSettings) -> BoardSettings) {
-        viewModelScope.launch { save { repository.update(change) } }
-    }
+    fun update(change: (BoardSettings) -> BoardSettings) = launchSave { repository.update(change) }
 
     suspend fun saveMemo(memo: String) = save { repository.update { it.copy(memo = memo) } }
 
-    fun replacePhotos(photos: List<String>) {
-        // The system document picker fallback cannot enforce the Photo Picker limit.
-        if (photos.size > MaxPhotos) _saveError.value = SaveError.TooManyPhotos
-        else viewModelScope.launch { save { repository.replacePhotos(photos) } }
+    fun addPhotos(photos: List<String>) = launchSave { repository.addPhotos(photos) }
+
+    fun removePhoto(photo: String) = launchSave { repository.removePhoto(photo) }
+
+    fun clearPhotos() = launchSave { repository.clearPhotos() }
+
+    private fun launchSave(action: suspend () -> Unit) {
+        viewModelScope.launch { save(action) }
     }
 
     private suspend fun save(action: suspend () -> Unit): Boolean = try {
@@ -109,6 +111,9 @@ class BoardViewModel(
         false
     } catch (error: SecurityException) {
         _saveError.value = SaveError.PhotoAccess
+        false
+    } catch (error: PhotoLimitExceeded) {
+        _saveError.value = SaveError.TooManyPhotos
         false
     }
 

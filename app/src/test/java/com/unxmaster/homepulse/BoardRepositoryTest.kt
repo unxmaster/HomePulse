@@ -72,7 +72,7 @@ class BoardRepositoryTest {
             screenOnMode = ScreenOnMode.System,
         )
         openBoard {
-            replacePhotos(expected.photos)
+            addPhotos(expected.photos)
             update { expected.copy(photos = it.photos, showMemo = true) }
             update { it.copy(showMemo = false) }
         }
@@ -124,23 +124,41 @@ class BoardRepositoryTest {
     }
 
     @Test
-    fun `replacement retains overlapping photos and clearing releases remaining grants`() = runTest {
+    fun `adding preserves order and skips duplicates while removal only releases its own grant`() = runTest {
         openBoard {
-            replacePhotos(listOf("one", "two"))
-            replacePhotos(listOf("two", "three", "two"))
-            assertEquals(setOf("two", "three"), retained)
-            assertEquals(listOf("two", "three"), settings.first().photos)
-            replacePhotos(emptyList())
+            addPhotos(listOf("one", "two"))
+            addPhotos(listOf("two", "three", "two"))
+            assertEquals(listOf("one", "two", "three"), settings.first().photos)
+            removePhoto("two")
+            assertEquals(setOf("one", "three"), retained)
+        }
+        openBoard {
+            assertEquals(listOf("one", "three"), settings.first().photos)
+            clearPhotos()
             assertTrue(retained.isEmpty())
             assertTrue(settings.first().photos.isEmpty())
         }
     }
 
     @Test
+    fun `limit applies to the combined distinct photos and leaves the previous selection intact`() = runTest {
+        val original = List(MaxPhotos - 1) { "photo$it" }
+        openBoard {
+            addPhotos(original)
+            val error = runCatching { addPhotos(listOf("new", "extra")) }.exceptionOrNull()
+            assertTrue(error is PhotoLimitExceeded)
+            assertEquals(original, settings.first().photos)
+            assertEquals(original.toSet(), retained)
+            addPhotos(listOf(original.first(), "new"))
+            assertEquals(original + "new", settings.first().photos)
+        }
+    }
+
+    @Test
     fun `denied photo releases new grants and preserves the prior slideshow`() = runTest {
         openBoard {
-            replacePhotos(listOf("old"))
-            val error = runCatching { replacePhotos(listOf("new", "old", "denied")) }.exceptionOrNull()
+            addPhotos(listOf("old"))
+            val error = runCatching { addPhotos(listOf("new", "old", "denied")) }.exceptionOrNull()
             assertTrue(error is SecurityException)
             assertEquals(setOf("old"), retained)
             assertEquals(listOf("old"), settings.first().photos)

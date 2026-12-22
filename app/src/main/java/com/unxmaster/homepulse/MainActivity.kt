@@ -200,9 +200,18 @@ private fun HomePulse(viewModel: BoardViewModel) {
         if (context.hasWeatherPermission()) useCurrentLocation()
     }
     val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia(MaxPhotos)) { selected ->
-        if (selected.isNotEmpty()) viewModel.replacePhotos(selected.map { it.toString() })
+        if (selected.isNotEmpty()) viewModel.addPhotos(selected.map { it.toString() })
     }
-    val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val singlePicker = rememberLauncherForActivityResult(PickVisualMedia()) { selected ->
+        if (selected != null) viewModel.addPhotos(listOf(selected.toString()))
+    }
+    fun pickPhotos(remaining: Int) {
+        if (remaining == 1) {
+            singlePicker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+        } else if (remaining > 1) {
+            picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly, maxItems = remaining))
+        }
+    }
     val settings = (board as? BoardState.Ready)?.settings
     HomePulseTheme(settings?.palette ?: Palette.Twilight) {
         if (settings == null) {
@@ -273,7 +282,10 @@ private fun HomePulse(viewModel: BoardViewModel) {
             )
             when (editor) {
                 Editor.Customize -> CustomizeDialog(
-                    settings, agenda, viewModel::update, pick, onClear = { viewModel.replacePhotos(emptyList()) },
+                    settings, agenda, viewModel::update,
+                    onPick = { pickPhotos(MaxPhotos - settings.photos.size) },
+                    onRemove = viewModel::removePhoto,
+                    onClear = viewModel::clearPhotos,
                     onChooseCity = chooseCity,
                     onUseCurrentLocation = if (settings.city != null || weather == Weather.PermissionRequired) {
                         ::useCurrentLocation

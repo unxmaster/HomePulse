@@ -51,6 +51,7 @@ object BoardSize {
     val touch = 48.dp
     val icon = 20.dp
     val brand = 36.dp
+    val photoThumbnail = 84.dp
     val panel = 500.dp
     val agendaTitle = 20.sp
     val agendaTime = 18.sp

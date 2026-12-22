@@ -4,6 +4,8 @@ import android.app.TimePickerDialog
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,20 +14,24 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,8 +50,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.ZoneId
@@ -103,6 +114,7 @@ fun CustomizeDialog(
     agenda: Agenda?,
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
+    onRemove: (String) -> Unit,
     onClear: () -> Unit,
     onChooseCity: () -> Unit,
     onUseCurrentLocation: (() -> Unit)?,
@@ -112,7 +124,7 @@ fun CustomizeDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.padding(Dimens.regular)) {
             CustomizePanel(
-                settings, agenda, onChange, onPick, onClear, onChooseCity, onUseCurrentLocation, onScreenSaver, onDismiss,
+                settings, agenda, onChange, onPick, onRemove, onClear, onChooseCity, onUseCurrentLocation, onScreenSaver, onDismiss,
             )
         }
     }
@@ -124,6 +136,7 @@ private fun CustomizePanel(
     agenda: Agenda?,
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
+    onRemove: (String) -> Unit,
     onClear: () -> Unit,
     onChooseCity: () -> Unit,
     onUseCurrentLocation: (() -> Unit)?,
@@ -254,23 +267,8 @@ private fun CustomizePanel(
                     CalendarChoices(agenda, settings.calendarIds, onChange)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                val count = settings.photos.size
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                    SectionTitle(R.string.photos)
-                    Text(
-                        if (count == 0) stringResource(R.string.photo_hint, MaxPhotos)
-                        else pluralStringResource(R.plurals.photos_selected, count, count),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
-                        OutlinedButton(onPick) {
-                            Text(stringResource(if (count == 0) R.string.add_photos else R.string.replace))
-                        }
-                        if (count > 0) TextButton(onClear) { Text(stringResource(R.string.clear)) }
-                    }
-                }
-                if (count > 1) {
+                PhotoChoices(settings.photos, onPick, onRemove, onClear)
+                if (settings.photos.size > 1) {
                     Options(R.string.slide_interval, Interval.entries, settings.interval, { value ->
                         onChange { it.copy(interval = value) }
                     }) { interval ->
@@ -308,6 +306,83 @@ private fun CustomizePanel(
                     WeatherCredits()
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun PhotoChoices(
+    photos: List<String>,
+    onPick: () -> Unit,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                SectionTitle(R.string.photos)
+                if (photos.isNotEmpty()) {
+                    Text(
+                        pluralStringResource(R.plurals.photos_selected, photos.size, photos.size),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+            if (photos.isNotEmpty()) TextButton(onClear) { Text(stringResource(R.string.clear)) }
+            OutlinedButton(onPick, enabled = photos.size < MaxPhotos) {
+                Text(stringResource(if (photos.isEmpty()) R.string.add_photos else R.string.add))
+            }
+        }
+        if (photos.isEmpty()) {
+            Text(
+                stringResource(R.string.photo_hint, MaxPhotos),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Dimens.small),
+                verticalArrangement = Arrangement.spacedBy(Dimens.small),
+            ) {
+                photos.forEachIndexed { index, photo ->
+                    key(photo) {
+                        PhotoThumbnail(photo, index + 1) { onRemove(photo) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoThumbnail(photo: String, number: Int, onRemove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    var unavailable by remember(photo) { mutableStateOf(false) }
+    Box(Modifier.size(Dimens.photoThumbnail).clip(MaterialTheme.shapes.medium).background(colors.surfaceVariant)) {
+        AsyncImage(
+            model = photo, contentDescription = stringResource(R.string.photo_number, number),
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            onError = { unavailable = true },
+            onSuccess = { unavailable = false },
+        )
+        if (unavailable) {
+            Text(
+                stringResource(R.string.photo_unavailable),
+                Modifier.align(Alignment.BottomCenter).padding(Dimens.tiny),
+                style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
+            )
+        }
+        Box(
+            Modifier.align(Alignment.TopEnd).size(Dimens.touch)
+                .clickable(role = Role.Button, onClick = onRemove).padding(Dimens.tiny),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_close), stringResource(R.string.remove_photo, number),
+                Modifier.size(Dimens.large).background(colors.surface.copy(alpha = 0.85f), CircleShape)
+                    .padding(Dimens.tiny),
+                tint = colors.onSurface,
+            )
         }
     }
 }
@@ -489,12 +564,12 @@ fun CustomizePreview() {
             CalendarSource("3", "Holidays", ""),
         ),
     )
-    HomePulseTheme { CustomizePanel(settings, agenda, {}, {}, {}, {}, {}, {}, {}) }
+    HomePulseTheme { CustomizePanel(settings, agenda, {}, {}, {}, {}, {}, {}, {}, {}) }
 }
 
 @Preview(name = "Calendar off", widthDp = 500, heightDp = 800)
 @Composable
 fun CalendarOffPreview() {
     val settings = BoardSettings(showCalendar = false, screenOnMode = ScreenOnMode.System, sleepEnabled = false)
-    HomePulseTheme { CustomizePanel(settings, null, {}, {}, {}, {}, null, {}, {}) }
+    HomePulseTheme { CustomizePanel(settings, null, {}, {}, {}, {}, {}, null, {}, {}) }
 }

@@ -15,13 +15,17 @@ import android.provider.CalendarContract
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -69,6 +73,43 @@ class BoardInteractionTest {
     @After
     fun tearDown() {
         host.close()
+    }
+
+    @Test
+    fun `photo controls append a thumbnail and remove only the tapped image after reindexing`() {
+        val initial = listOf("one", "two", "three")
+        val photos = mutableStateOf(initial)
+        host.get().setContent {
+            HomePulseTheme {
+                PhotoChoices(
+                    photos.value, onPick = { photos.value += "four" },
+                    onRemove = { photos.value -= it }, onClear = { photos.value = emptyList() },
+                )
+            }
+        }
+        ui.onNodeWithText("Add").performClick()
+        ui.onNodeWithContentDescription("Photo 4").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Remove slideshow photo 2").performClick()
+        assertEquals(listOf("one", "three", "four"), photos.value)
+        ui.onNodeWithContentDescription("Remove slideshow photo 2").performClick()
+        assertEquals(listOf("one", "four"), photos.value)
+        ui.onNodeWithText("Clear").performClick()
+        ui.onNodeWithText("Add photos").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Photo 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a full slideshow shows all thumbnails and enables Add after a removal`() {
+        val photos = mutableStateOf(List(MaxPhotos) { "image-$it" })
+        host.get().setContent {
+            HomePulseTheme {
+                PhotoChoices(photos.value, {}, { photos.value -= it }, {})
+            }
+        }
+        ui.onAllNodes(hasContentDescription("Remove slideshow photo ", substring = true)).assertCountEquals(MaxPhotos)
+        ui.onNodeWithText("Add").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Remove slideshow photo $MaxPhotos").performClick()
+        ui.onNodeWithText("Add").assertIsEnabled()
     }
 
     @Test

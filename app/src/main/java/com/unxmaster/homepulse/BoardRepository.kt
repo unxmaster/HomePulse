@@ -61,6 +61,8 @@ interface PhotoAccess {
     fun release(photo: String)
 }
 
+internal class PhotoLimitExceeded : IllegalArgumentException("At most $MaxPhotos photos can be selected")
+
 class PickerAccess(private val resolver: ContentResolver) : PhotoAccess {
     override fun retain(photo: String) {
         resolver.takePersistableUriPermission(photo.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -179,16 +181,25 @@ class BoardRepository(
         }
     }
 
-    suspend fun replacePhotos(selection: List<String>) = withContext(Dispatchers.IO) {
+    suspend fun addPhotos(selection: List<String>) = updatePhotos { it + selection }
+
+    suspend fun removePhoto(photo: String) = updatePhotos { it - photo }
+
+    suspend fun clearPhotos() = updatePhotos { emptyList() }
+
+    private suspend fun updatePhotos(change: (List<String>) -> List<String>) = withContext(Dispatchers.IO) {
         photoLock.withLock {
-            val next = selection.distinct()
-            var old = emptyList<String>()
+            var removed = emptyList<String>()
             val acquired = mutableListOf<String>()
             var saved = false
             try {
                 store.edit { prefs ->
-                    old = prefs.read().photos
-                    for (photo in next) {
+                    val old = prefs.read().photos
+                    val next = change(old).distinct()
+                    // The system document picker fallback cannot enforce the remaining limit.
+                    if (next.size > MaxPhotos) throw PhotoLimitExceeded()
+                    removed = old - next.toSet()
+                    for (photo in next - old.toSet()) {
                         access.retain(photo)
                         acquired.add(photo)
                     }
@@ -197,8 +208,7 @@ class BoardRepository(
                 saved = true
             } finally {
                 // Keep the previous slideshow usable if any grant or the disk write failed.
-                val unused = if (saved) old - next.toSet() else acquired - old.toSet()
-                unused.forEach(access::release)
+                (if (saved) removed else acquired).forEach(access::release)
             }
         }
     }

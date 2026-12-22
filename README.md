@@ -23,7 +23,7 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 - With **Show upcoming events** enabled, choose **Clock and events layout** in Customize. In landscape, put the clock on either side with events opposite, or center both with events below the clock. In portrait, events stay below the clock and weather.
 - Allow Android’s calendar permission to see ongoing and upcoming events for today and the next six days. **Customize → Calendars** lets you choose one or more visible device calendars. All are included by default. HomePulse saves only the selected calendar IDs, not their contents. The board shows titles, dates and times. Tap an event to see its full details in larger text, including the calendar name, location and notes when available.
 - Timed events follow the device time zone and board clock format; all-day events retain their calendar dates. Turn off **Customize → Show upcoming events** to hide the agenda and stop reads. If you declined access, enable Calendar in **Android Settings → Apps → HomePulse → Permissions**. HomePulse never writes, saves or sends calendar entries.
-- Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
+- Under **Customize → Photos**, tap **Add photos** to start a slideshow, then **Add** to append more photos (up to 30 total). Tap **×** on a thumbnail to remove just that photo, or **Clear** to return to the illustrated scene. Neither deletes originals. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes.
 - Swipe from the edge to reveal Android's system bars.
 
 ## Charging and sleep mode
@@ -63,6 +63,6 @@ The screen saver shows the same photos and visible memo without editing controls
 
 ## Scope and limitations
 
-The single Kotlin/Compose module uses a ViewModel, lifecycle-aware Flow collection and Preferences DataStore. Settings, memo and photo references are saved locally. Photos are not copied: if an original is removed or its provider revokes access, the board falls back to the scene for that slide. Pick the photos again to restore access. Screen saver availability and activation rules depend on the device.
+The single Kotlin/Compose module uses a ViewModel, lifecycle-aware Flow collection and Preferences DataStore. Settings, memo and photo references are saved locally. Photos are not copied: if an original is removed or its provider revokes access, the board falls back to the scene for that slide. Remove the unavailable thumbnail and add the photo again to restore access. Screen saver availability and activation rules depend on the device.
 
 Open-Meteo receives submitted city searches and either the selected city's coordinates or, with permission, approximate device coordinates. HomePulse saves the chosen city locally, not device fixes or forecasts. It requests neither precise nor background location. While visible, the board refreshes conditions every 15 minutes, retries transient failures after one minute and backs off for an hour on rate limits. The rest of the board works offline.

@@ -61,7 +61,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.unxmaster.homepulse.BoardSize as Dimens
 
@@ -72,6 +74,7 @@ data class BoardActions(
     val openTimer: () -> Unit,
     val openClockTimers: () -> Unit,
     val clearTimer: () -> Unit,
+    val enableCalendar: () -> Unit,
 )
 
 @Composable
@@ -80,12 +83,13 @@ fun LiveBoard(
     weather: Weather,
     actions: BoardActions? = null,
     timer: BoardTimer? = null,
+    agenda: Agenda? = null,
 ) {
     val now by remember { minuteTicks() }.collectAsStateWithLifecycle(LocalDateTime.now())
     val photo by remember(settings.photos, settings.interval) {
         slideshow(settings.photos, settings.interval)
     }.collectAsStateWithLifecycle(settings.photos.firstOrNull())
-    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions, weather, timer)
+    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions, weather, timer, agenda)
 }
 
 @Composable
@@ -97,6 +101,7 @@ private fun Board(
     actions: BoardActions?,
     weather: Weather = Weather.Loading,
     timer: BoardTimer? = null,
+    agenda: Agenda? = null,
 ) {
     val scene = settings.palette.scene
     val right = settings.position == Position.Right
@@ -141,11 +146,23 @@ private fun Board(
             }
             Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = vertical)) {
                 if (actions != null) Header(actions, timer, compact)
-                Box(
-                    Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f),
-                ) {
-                    Clock(settings, now, system24Hour, portrait, weather, actions)
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    val agendaHeight = maxHeight * 0.5f
+                    Column {
+                        Box(
+                            Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f),
+                        ) {
+                            Clock(settings, now, system24Hour, portrait, weather, actions)
+                        }
+                        if (agenda is Agenda.Upcoming || agenda == Agenda.Unavailable) {
+                            AgendaPanel(
+                                agenda, now.toLocalDate(), settings.clockMode, system24Hour, portrait, short,
+                                Modifier.padding(vertical = if (short) Dimens.tiny else Dimens.regular)
+                                    .heightIn(max = agendaHeight),
+                            )
+                        }
+                    }
                 }
                 if (unavailable && actions != null) {
                     Text(
@@ -154,10 +171,23 @@ private fun Board(
                         modifier = Modifier.padding(bottom = Dimens.small),
                     )
                 }
-                if (settings.showMemo && settings.memo.isNotBlank()) {
-                    MemoCard(settings.memo, short, actions?.editMemo)
-                } else if (settings.showMemo && actions != null) {
-                    BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.small),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        if (settings.showMemo && settings.memo.isNotBlank()) {
+                            MemoCard(settings.memo, short, actions?.editMemo)
+                        } else if (settings.showMemo && actions != null) {
+                            BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo)
+                        }
+                    }
+                    if (agenda == Agenda.PermissionRequired && actions != null) {
+                        BoardButton(
+                            R.drawable.ic_calendar, stringResource(R.string.calendar), actions.enableCalendar,
+                            iconOnly = compact && settings.showMemo && settings.memo.isNotBlank(),
+                        )
+                    }
                 }
             }
         }
@@ -327,7 +357,30 @@ private fun MemoCard(memo: String, short: Boolean, onEdit: (() -> Unit)?) {
     }
 }
 
-internal val previewActions = BoardActions({}, {}, {}, {}, {}, {})
+internal val previewActions = BoardActions({}, {}, {}, {}, {}, {}, {})
+
+@Preview(name = "Tablet agenda", widthDp = 1280, heightDp = 800)
+@Preview(name = "Phone agenda", widthDp = 360, heightDp = 800)
+@Preview(name = "Landscape agenda", widthDp = 740, heightDp = 360)
+@Composable
+fun AgendaPreview() {
+    val zone = ZoneId.of("America/Los_Angeles")
+    val events = listOf(
+        CalendarEvent(1, "Evening walk", Instant.parse("2026-12-22T04:00:00Z"), Instant.parse("2026-12-22T04:45:00Z"), false),
+        CalendarEvent(2, "Museum day", Instant.parse("2026-12-22T00:00:00Z"), Instant.parse("2026-12-23T00:00:00Z"), true),
+        CalendarEvent(3, "Breakfast with Alex", Instant.parse("2026-12-22T16:30:00Z"), Instant.parse("2026-12-22T17:15:00Z"), false),
+        CalendarEvent(4, "Coastal getaway", Instant.parse("2026-12-23T00:00:00Z"), Instant.parse("2026-12-26T00:00:00Z"), true),
+        CalendarEvent(5, "Overnight train", Instant.parse("2026-12-27T05:30:00Z"), Instant.parse("2026-12-27T15:15:00Z"), false),
+    )
+    HomePulseTheme {
+        Board(
+            BoardSettings(memo = "Pack the camera for tomorrow", fahrenheit = false),
+            LocalDateTime.of(2026, 12, 21, 18, 40), false, null, previewActions,
+            Weather.Current(null, Coordinates(34.05, -118.24), 17.8, 0, false),
+            agenda = Agenda.Upcoming(events, zone),
+        )
+    }
+}
 
 @Preview(name = "Tablet timer", widthDp = 1280, heightDp = 800)
 @Preview(name = "Phone timer", widthDp = 360, heightDp = 800)
@@ -350,6 +403,7 @@ fun TabletPreview() {
             BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
             false, null, previewActions,
             Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
+            agenda = Agenda.PermissionRequired,
         )
     }
 }
@@ -366,6 +420,7 @@ fun PhonePreview() {
             settings, LocalDateTime.of(2026, 9, 21, 18, 24), true, null,
             previewActions,
             Weather.Current(city, Coordinates(city.latitude, city.longitude), 7.4, 61, false),
+            agenda = Agenda.PermissionRequired,
         )
     }
 }

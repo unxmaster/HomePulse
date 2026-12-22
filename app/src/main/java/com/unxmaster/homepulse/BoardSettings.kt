@@ -29,6 +29,7 @@ data class BoardSettings(
     val fahrenheit: Boolean = Locale.getDefault().country == "US",
     val showWeather: Boolean = true,
     val locationExplained: Boolean = false,
+    val showCalendar: Boolean = true,
 )
 
 data class ClockText(val digits: String, val period: String?)

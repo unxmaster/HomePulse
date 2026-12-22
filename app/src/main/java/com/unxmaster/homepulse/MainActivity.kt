@@ -1,6 +1,7 @@
 package com.unxmaster.homepulse
 
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.READ_CALENDAR
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -142,8 +143,11 @@ private fun HomePulse(viewModel: BoardViewModel) {
     var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
     val context = LocalContext.current
     var clockAccess by remember { mutableStateOf(false) }
+    var calendarAccess by remember { mutableStateOf(false) }
+    var calendarHelp by rememberSaveable { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         clockAccess = context.hasClockAccess()
+        calendarAccess = ContextCompat.checkSelfPermission(context, READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
         viewModel.setLocationAccess(if (context.hasWeatherPermission()) LocationAccess.Foreground else LocationAccess.None)
     }
     val watch = remember(clockAccess, timer?.clock) {
@@ -178,6 +182,10 @@ private fun HomePulse(viewModel: BoardViewModel) {
     val permission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
         if (granted) useCurrentLocation() else prompt = LocationPrompt.Denied
     }
+    val calendarPermission = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        calendarAccess = granted
+        calendarHelp = !granted
+    }
     val appSettings = rememberLauncherForActivityResult(StartActivityForResult()) {
         if (context.hasWeatherPermission()) useCurrentLocation()
     }
@@ -201,6 +209,11 @@ private fun HomePulse(viewModel: BoardViewModel) {
             }
         } else {
             val weather by viewModel.weather.collectAsStateWithLifecycle()
+            val agenda = when {
+                !settings.showCalendar -> null
+                !calendarAccess -> Agenda.PermissionRequired
+                else -> viewModel.agenda.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED).value
+            }
             val chooseCity = { choosingCity = true }
             LaunchedEffect(weather, settings.locationExplained) {
                 if (weather == Weather.PermissionRequired && settings.showWeather && settings.city == null &&
@@ -215,10 +228,11 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 editor = null
             }
             LiveBoard(
-                settings, weather, timer = timer,
+                settings, weather, timer = timer, agenda = agenda,
                 actions = BoardActions(
                     customize = { editor = Editor.Customize },
                     editMemo = { editor = Editor.Memo },
+                    enableCalendar = { calendarPermission.launch(READ_CALENDAR) },
                     openTimer = { editor = Editor.Timer },
                     openClockTimers = {
                         if (!context.tryLaunch(Intent(AlarmClock.ACTION_SHOW_TIMERS))) {
@@ -264,9 +278,28 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onClear = clearTimer,
                     onDismiss = { editor = null },
                 )
-                null -> if (error == null && !choosingCity && prompt == null && !showingForecast) {
+                null -> if (error == null && !choosingCity && prompt == null && !showingForecast && !calendarHelp) {
                     KeepAwakeWhileCharging()
                 }
+            }
+            if (calendarHelp) {
+                AlertDialog(
+                    onDismissRequest = { calendarHelp = false },
+                    title = { Text(stringResource(R.string.calendar_denied)) },
+                    text = { Text(stringResource(R.string.calendar_help)) },
+                    confirmButton = {
+                        TextButton({
+                            calendarHelp = false
+                            val uri = "package:${context.packageName}".toUri()
+                            if (!context.tryLaunch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))) {
+                                Toast.makeText(context, R.string.calendar_help, Toast.LENGTH_LONG).show()
+                            }
+                        }) { Text(stringResource(R.string.app_settings)) }
+                    },
+                    dismissButton = {
+                        TextButton({ calendarHelp = false }) { Text(stringResource(R.string.not_now)) }
+                    },
+                )
             }
             if (showingForecast) {
                 ForecastDialog(settings, weather, viewModel::forecast, onDismiss = { showingForecast = false })

@@ -31,6 +31,7 @@ enum class SaveError { Storage, PhotoAccess, TooManyPhotos }
 class BoardViewModel(
     private val repository: BoardRepository,
     private val deviceLocation: DeviceLocation,
+    calendar: DeviceCalendar,
     private val weatherRepository: WeatherRepository = WeatherRepository(),
 ) : ViewModel() {
     private val retry = Channel<Unit>(Channel.CONFLATED)
@@ -51,6 +52,9 @@ class BoardViewModel(
     fun setLocationAccess(access: LocationAccess) {
         locationAccess.value = access
     }
+
+    val agenda = calendar.agenda()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), Agenda.Loading)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val weather = combine(board, locationAccess) { state, access ->
@@ -110,6 +114,7 @@ class BoardViewModel(
                 BoardViewModel(
                     BoardRepository(app.boardStore, PickerAccess(app.contentResolver)),
                     DeviceLocation(app),
+                    DeviceCalendar(app.contentResolver),
                 )
             }
         }

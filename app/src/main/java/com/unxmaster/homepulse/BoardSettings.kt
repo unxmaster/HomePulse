@@ -13,13 +13,13 @@ const val MaxMemoLength = 160
 
 enum class Palette { Twilight, Lagoon, Ember }
 enum class Position { Left, Center, Right }
-enum class ClockMode { System, Twelve, TwentyFour }
-enum class Interval(val seconds: Int) { TenSeconds(10), ThirtySeconds(30), Minute(60), FiveMinutes(300) }
-enum class ScreenOnMode {
-    Always, Charging, System;
+enum class ClockMode {
+    System, Twelve, TwentyFour;
 
-    fun keepAwake(charging: Boolean) = this == Always || (this == Charging && charging)
+    fun uses24Hour(system24Hour: Boolean) = this == TwentyFour || (this == System && system24Hour)
 }
+enum class Interval(val seconds: Int) { TenSeconds(10), ThirtySeconds(30), Minute(60), FiveMinutes(300) }
+enum class ScreenOnMode { Charging, System }
 
 data class BoardSettings(
     val palette: Palette = Palette.Twilight,
@@ -38,15 +38,29 @@ data class BoardSettings(
     val calendarRequested: Boolean = false,
     // Null follows all visible calendars, while an empty set explicitly selects none.
     val calendarIds: Set<String>? = null,
-    val screenOnMode: ScreenOnMode = ScreenOnMode.Always,
-)
+    val screenOnMode: ScreenOnMode = ScreenOnMode.Charging,
+    val sleepEnabled: Boolean = true,
+    val sleepStart: LocalTime = LocalTime.of(23, 0),
+    val sleepEnd: LocalTime = LocalTime.of(6, 0),
+) {
+    fun allowsAlwaysOn(charging: Boolean, now: LocalTime, screenSaver: Boolean): Boolean {
+        if (!charging || (!screenSaver && screenOnMode == ScreenOnMode.System)) return false
+        if (!sleepEnabled) return true
+        val asleep = if (sleepStart < sleepEnd) {
+            now >= sleepStart && now < sleepEnd
+        } else {
+            // Overnight, including an all-day pause when both times match.
+            now >= sleepStart || now < sleepEnd
+        }
+        return !asleep
+    }
+}
 
 data class ClockText(val digits: String, val period: String?)
 
 fun LocalTime.clockText(mode: ClockMode, system24Hour: Boolean, locale: Locale): ClockText {
-    val use24Hour = mode == ClockMode.TwentyFour || (mode == ClockMode.System && system24Hour)
     fun pattern(value: String) = format(DateTimeFormatter.ofPattern(value, locale))
-    return if (use24Hour) ClockText(pattern("HH:mm"), null)
+    return if (mode.uses24Hour(system24Hour)) ClockText(pattern("HH:mm"), null)
     else ClockText(pattern("h:mm"), pattern("a"))
 }
 

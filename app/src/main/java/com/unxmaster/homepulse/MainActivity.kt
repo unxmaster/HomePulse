@@ -4,13 +4,10 @@ import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.READ_CALENDAR
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -305,7 +302,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onDismiss = { editor = null },
                 )
                 null -> if (error == null && !choosingCity && prompt == null && !showingForecast && selectedEvent == null) {
-                    KeepBoardAwake(settings.screenOnMode)
+                    KeepBoardAwake(settings)
                 }
             }
             if (agenda is Agenda.Upcoming && selectedEvent != null) {
@@ -363,27 +360,15 @@ private fun HomePulse(viewModel: BoardViewModel) {
 }
 
 @Composable
-private fun KeepBoardAwake(mode: ScreenOnMode) {
+private fun KeepBoardAwake(settings: BoardSettings) {
+    if (settings.screenOnMode == ScreenOnMode.System) return
     val view = LocalView.current
-    LifecycleResumeEffect(view, mode) {
-        val context = view.context
-        val battery = if (mode == ScreenOnMode.Charging) context.getSystemService(BatteryManager::class.java) else null
-        fun update() {
-            view.keepScreenOn = mode.keepAwake(battery?.isCharging == true)
+    LifecycleResumeEffect(view, settings) {
+        val receiver = view.context.observeAlwaysOn(settings, screenSaver = false) { awake ->
+            view.keepScreenOn = awake
         }
-        val receiver = battery?.let {
-            object : BroadcastReceiver() {
-                override fun onReceive(context: Context, intent: Intent) = update()
-            }
-        }
-        if (receiver != null) {
-            ContextCompat.registerReceiver(
-                context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-        }
-        update()
         onPauseOrDispose {
-            if (receiver != null) context.unregisterReceiver(receiver)
+            view.context.unregisterReceiver(receiver)
             view.keepScreenOn = false
         }
     }

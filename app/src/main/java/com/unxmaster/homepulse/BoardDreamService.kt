@@ -3,6 +3,9 @@ package com.unxmaster.homepulse
 import android.service.dreams.DreamService
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -10,6 +13,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -34,7 +38,7 @@ class BoardDreamService : DreamService(), SavedStateRegistryOwner, ViewModelStor
         super.onAttachedToWindow()
         isInteractive = false
         isFullscreen = true
-        isScreenBright = true
+        isScreenBright = false
         window.decorView.apply {
             setViewTreeLifecycleOwner(this@BoardDreamService)
             setViewTreeViewModelStoreOwner(this@BoardDreamService)
@@ -48,9 +52,24 @@ class BoardDreamService : DreamService(), SavedStateRegistryOwner, ViewModelStor
                 setContent {
                     val board by viewModel.board.collectAsStateWithLifecycle()
                     when (val current = board) {
-                        is BoardState.Ready -> HomePulseTheme(current.settings.palette) {
-                            val weather by viewModel.weather.collectAsStateWithLifecycle()
-                            LiveBoard(current.settings, weather)
+                        is BoardState.Ready -> {
+                            val settings = current.settings
+                            var active by remember { mutableStateOf(false) }
+                            LifecycleResumeEffect(settings) {
+                                val receiver = observeAlwaysOn(settings, screenSaver = true) { awake ->
+                                    isScreenBright = awake
+                                    active = awake
+                                    if (!awake) finish()
+                                }
+                                onPauseOrDispose {
+                                    unregisterReceiver(receiver)
+                                    isScreenBright = false
+                                }
+                            }
+                            if (active) HomePulseTheme(settings.palette) {
+                                val weather by viewModel.weather.collectAsStateWithLifecycle()
+                                LiveBoard(settings, weather)
+                            }
                         }
                         BoardState.ReadError -> LaunchedEffect(Unit) { finish() }
                         BoardState.Loading -> Unit

@@ -26,7 +26,13 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
 - Swipe from the edge to reveal Android's system bars.
 
-**Customize → Keep board on** defaults to **Always**, even on battery. Choose **Charging only** to let the board time out when unplugged, or **System timeout** to follow Android’s normal timeout even while charging. Opening a dialog or leaving HomePulse restores the normal timeout. For extended use, plug in the device and lower the brightness to reduce battery drain and the risk of screen burn-in.
+## Charging and sleep mode
+
+**Customize → Keep board on** defaults to **Charging only**. On battery you can still open the board, but it uses Android’s normal screen timeout and the screen saver stops. Choose **System timeout** to let the board time out even while charging. Opening a dialog or leaving HomePulse also restores the normal timeout. For extended use, lower the brightness to reduce the risk of screen burn-in.
+
+**Customize → Sleep mode** is on by default from **11:00 PM to 6:00 AM** every day, in the device’s local time. Tap **Start time** or **End time** to change it. During those hours the board stops keeping the screen awake and the screen saver exits, even while charging. Matching times pause both all day. Turning off sleep mode preserves your times.
+
+At the end time, a charging board that’s still open can stay awake again. HomePulse never forces the screen off, wakes a sleeping device or bypasses the lock screen. If the display is off, wake it normally.
 
 ## Optional Clock sync
 
@@ -46,7 +52,7 @@ Current, daily and hourly requests use [Open-Meteo](https://open-meteo.com/) wit
 
 ## Optional screen saver
 
-Tap **Customize → Set up screen saver**. In Android Settings, enable the screen saver, select **HomePulse** and choose when to start it (usually while charging or docked). Go to the Home screen or choose **System timeout** in HomePulse, then let the display time out naturally. Pressing the power button locks the device instead. Tap the screen to dismiss the saver.
+Tap **Customize → Set up screen saver**. In Android Settings, enable the screen saver, select **HomePulse** and choose when to start it. While charging outside sleep hours, go to the Home screen or choose **System timeout** in HomePulse, then let the display time out naturally. Pressing the power button locks the device instead. Tap the screen to dismiss the saver.
 
 The screen saver shows the same photos and visible memo without editing controls, so choose content suitable for anyone nearby. It uses the saved city or, when permitted, an Android location fix no more than 30 minutes old. It never prompts or requests a new fix and hides unavailable weather. HomePulse never launches itself on power connection or dismisses the lock screen.
 

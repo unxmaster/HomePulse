@@ -1,6 +1,7 @@
 package com.unxmaster.homepulse
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.time.LocalTime
 
 class BoardRepositoryTest {
     @get:Rule val directory = TemporaryFolder()
@@ -32,12 +34,13 @@ class BoardRepositoryTest {
         }
     }
 
-    private suspend fun openBoard(block: suspend BoardRepository.() -> Unit) {
+    private suspend fun openBoard(legacyMode: String? = null, block: suspend BoardRepository.() -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val store = PreferenceDataStoreFactory.create(scope = scope) {
             directory.root.resolve("board.preferences_pb")
         }
         try {
+            if (legacyMode != null) store.edit { it[stringPreferencesKey("screen_on_mode")] = legacyMode }
             BoardRepository(store, access).block()
         } finally {
             scope.coroutineContext.job.cancelAndJoin()
@@ -66,7 +69,7 @@ class BoardRepositoryTest {
             city = City("Portland, Oregon, US", 45.52, -122.67),
             fahrenheit = !BoardSettings().fahrenheit,
             showWeather = false, locationExplained = true, showCalendar = false, calendarRequested = true,
-            screenOnMode = ScreenOnMode.Charging,
+            screenOnMode = ScreenOnMode.System,
         )
         openBoard {
             replacePhotos(expected.photos)
@@ -78,6 +81,25 @@ class BoardRepositoryTest {
             update { it.copy(city = null) }
         }
         openBoard { assertNull(settings.first().city) }
+    }
+
+    @Test
+    fun `legacy always mode becomes charging only and custom sleep times survive disabling and reopening`() = runTest {
+        val start = LocalTime.of(22, 35)
+        val end = LocalTime.of(7, 10)
+        openBoard(legacyMode = "Always") {
+            assertEquals(BoardSettings(), settings.first())
+            update { it.copy(sleepStart = start, sleepEnd = end) }
+            update { it.copy(sleepEnabled = false) }
+        }
+        openBoard {
+            val saved = settings.first()
+            assertFalse(saved.sleepEnabled)
+            assertEquals(start, saved.sleepStart)
+            assertEquals(end, saved.sleepEnd)
+            update { it.copy(sleepEnabled = true) }
+        }
+        openBoard { assertFalse(settings.first().allowsAlwaysOn(true, start, screenSaver = true)) }
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.unxmaster.homepulse
 
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,21 +34,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.time.LocalTime
 import java.time.ZoneId
 import com.unxmaster.homepulse.BoardSize as Dimens
 
@@ -159,7 +167,6 @@ private fun CustomizePanel(
                         OptionLabel(
                             stringResource(
                                 when (mode) {
-                                    ScreenOnMode.Always -> R.string.always_on
                                     ScreenOnMode.Charging -> R.string.charging_only
                                     ScreenOnMode.System -> R.string.system_timeout
                                 },
@@ -169,7 +176,6 @@ private fun CustomizePanel(
                     Text(
                         stringResource(
                             when (settings.screenOnMode) {
-                                ScreenOnMode.Always -> R.string.always_on_hint
                                 ScreenOnMode.Charging -> R.string.charging_only_hint
                                 ScreenOnMode.System -> R.string.system_timeout_hint
                             },
@@ -177,6 +183,27 @@ private fun CustomizePanel(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Toggle(R.string.sleep_mode, settings.sleepEnabled) { enabled ->
+                        onChange { it.copy(sleepEnabled = enabled) }
+                    }
+                    if (settings.sleepEnabled) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                            SleepTime(R.string.sleep_start, settings.sleepStart, settings.clockMode) { time ->
+                                onChange { it.copy(sleepStart = time) }
+                            }
+                            SleepTime(R.string.sleep_end, settings.sleepEnd, settings.clockMode) { time ->
+                                onChange { it.copy(sleepEnd = time) }
+                            }
+                        }
+                        Text(
+                            stringResource(
+                                if (settings.sleepStart == settings.sleepEnd) R.string.sleep_all_day
+                                else R.string.sleep_hint,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     OutlinedButton(onScreenSaver) { Text(stringResource(R.string.screen_saver_setup)) }
                 }
                 Column {
@@ -257,6 +284,46 @@ private fun CustomizePanel(
                     }
                     WeatherCredits()
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.SleepTime(@StringRes label: Int, time: LocalTime, mode: ClockMode, onSet: (LocalTime) -> Unit) {
+    val context = LocalContext.current
+    val system24Hour = DateFormat.is24HourFormat(context)
+    val clock = time.clockText(mode, system24Hour, LocalConfiguration.current.locales[0])
+    var editing by rememberSaveable { mutableStateOf(false) }
+    Surface(
+        onClick = { editing = true },
+        modifier = Modifier.weight(1f).semantics { role = Role.Button },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(
+            Modifier.heightIn(min = Dimens.touch).padding(Dimens.small),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+            Text(
+                listOfNotNull(clock.digits, clock.period).joinToString(" "),
+                style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+    if (editing) {
+        DisposableEffect(context, mode, system24Hour) {
+            val picker = TimePickerDialog(
+                context, { _, hour, minute -> onSet(LocalTime.of(hour, minute)) },
+                time.hour, time.minute, mode.uses24Hour(system24Hour),
+            )
+            picker.setTitle(label)
+            picker.setOnDismissListener { editing = false }
+            picker.show()
+            onDispose {
+                picker.setOnDismissListener(null)
+                picker.dismiss()
             }
         }
     }
@@ -405,5 +472,6 @@ fun CustomizePreview() {
 @Preview(name = "Calendar off", widthDp = 500, heightDp = 800)
 @Composable
 fun CalendarOffPreview() {
-    HomePulseTheme { CustomizePanel(BoardSettings(showCalendar = false), null, {}, {}, {}, {}, null, {}, {}) }
+    val settings = BoardSettings(showCalendar = false, screenOnMode = ScreenOnMode.System, sleepEnabled = false)
+    HomePulseTheme { CustomizePanel(settings, null, {}, {}, {}, {}, null, {}, {}) }
 }

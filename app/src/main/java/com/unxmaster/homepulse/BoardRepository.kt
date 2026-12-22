@@ -24,6 +24,8 @@ import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.ProviderException
+import java.time.LocalTime
+import java.time.format.DateTimeParseException
 
 val Context.boardStore by preferencesDataStore("board", produceMigrations = { listOf(RemoveWeatherCredential) })
 
@@ -96,6 +98,15 @@ class BoardRepository(
     private val calendarRequested = booleanPreferencesKey("calendar_requested")
     private val calendarIds = stringSetPreferencesKey("calendar_ids")
     private val screenOnMode = stringPreferencesKey("screen_on_mode")
+    private val sleepEnabled = booleanPreferencesKey("sleep_enabled")
+    private val sleepStart = stringPreferencesKey("sleep_start")
+    private val sleepEnd = stringPreferencesKey("sleep_end")
+
+    private fun Preferences.time(key: Preferences.Key<String>, default: LocalTime): LocalTime = try {
+        this[key]?.let(LocalTime::parse) ?: default
+    } catch (error: DateTimeParseException) {
+        throw IOException("Invalid ${key.name}", error)
+    }
 
     private fun Preferences.read(): BoardSettings {
         val defaults = BoardSettings()
@@ -121,7 +132,13 @@ class BoardRepository(
             showCalendar = this[showCalendar] ?: defaults.showCalendar,
             calendarRequested = this[calendarRequested] ?: defaults.calendarRequested,
             calendarIds = this[calendarIds],
-            screenOnMode = this[screenOnMode]?.let(ScreenOnMode::valueOf) ?: defaults.screenOnMode,
+            screenOnMode = when (val mode = this[screenOnMode]) {
+                null, "Always" -> defaults.screenOnMode
+                else -> ScreenOnMode.valueOf(mode)
+            },
+            sleepEnabled = this[sleepEnabled] ?: defaults.sleepEnabled,
+            sleepStart = time(sleepStart, defaults.sleepStart),
+            sleepEnd = time(sleepEnd, defaults.sleepEnd),
         )
     }
 
@@ -143,6 +160,9 @@ class BoardRepository(
             prefs[showCalendar] = next.showCalendar
             prefs[calendarRequested] = next.calendarRequested
             prefs[screenOnMode] = next.screenOnMode.name
+            prefs[sleepEnabled] = next.sleepEnabled
+            prefs[sleepStart] = next.sleepStart.toString()
+            prefs[sleepEnd] = next.sleepEnd.toString()
             if (next.calendarIds == null) prefs.remove(calendarIds) else prefs[calendarIds] = next.calendarIds
             if (next.city == null) {
                 prefs.remove(city)

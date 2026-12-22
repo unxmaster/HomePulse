@@ -6,7 +6,9 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -15,11 +17,41 @@ import java.util.Locale
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoardSettingsTest {
     @Test
-    fun `board stays awake on battery by default and honors charging and system timeout modes`() {
-        val powerChanges = listOf(false, true, false)
-        assertEquals(listOf(true, true, true), powerChanges.map(BoardSettings().screenOnMode::keepAwake))
-        assertEquals(listOf(false, true, false), powerChanges.map(ScreenOnMode.Charging::keepAwake))
-        assertEquals(listOf(false, false, false), powerChanges.map(ScreenOnMode.System::keepAwake))
+    fun `charging board and screen saver pause from 11 pm up to but not including 6 am`() {
+        val settings = BoardSettings()
+        for (saver in listOf(false, true)) {
+            fun awake(time: LocalTime) = settings.allowsAlwaysOn(true, time, saver)
+            assertTrue(awake(LocalTime.of(22, 59, 59)))
+            assertFalse(awake(LocalTime.of(23, 0)))
+            assertFalse(awake(LocalTime.MIDNIGHT))
+            assertFalse(awake(LocalTime.of(5, 59, 59)))
+            assertTrue(awake(LocalTime.of(6, 0)))
+        }
+    }
+
+    @Test
+    fun `a daytime sleep period respects minutes and matching times pause the whole day`() {
+        val settings = BoardSettings(sleepStart = LocalTime.of(12, 15), sleepEnd = LocalTime.of(13, 45))
+        assertTrue(settings.allowsAlwaysOn(true, LocalTime.MIDNIGHT, false))
+        assertFalse(settings.allowsAlwaysOn(true, LocalTime.of(12, 15), false))
+        assertFalse(settings.allowsAlwaysOn(true, LocalTime.of(13, 44), true))
+        assertTrue(settings.allowsAlwaysOn(true, LocalTime.of(13, 45), true))
+        val allDay = settings.copy(sleepEnd = settings.sleepStart)
+        assertFalse(allDay.allowsAlwaysOn(true, LocalTime.NOON, false))
+        assertFalse(allDay.allowsAlwaysOn(true, settings.sleepStart, true))
+    }
+
+    @Test
+    fun `disabling sleep never enables battery use and system timeout still permits a charging saver`() {
+        val settings = BoardSettings(sleepEnabled = false)
+        for (saver in listOf(false, true)) {
+            assertFalse(settings.allowsAlwaysOn(false, LocalTime.NOON, saver))
+            assertTrue(settings.allowsAlwaysOn(true, LocalTime.MIDNIGHT, saver))
+        }
+        val system = BoardSettings(screenOnMode = ScreenOnMode.System)
+        assertFalse(system.allowsAlwaysOn(true, LocalTime.NOON, false))
+        assertTrue(system.allowsAlwaysOn(true, LocalTime.NOON, true))
+        assertFalse(system.allowsAlwaysOn(true, LocalTime.MIDNIGHT, true))
     }
 
     @Test

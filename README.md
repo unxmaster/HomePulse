@@ -17,12 +17,20 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 ## Use the board
 
 - Tap the **sliders icon** at the top right to customize the scene, clock position, time format, date and memo visibility. Changes save automatically.
-- Tap the **clock**, enter a duration from one second to 24 hours, then tap **Start**. HomePulse asks Android’s default Clock app to start a timer labeled **HomePulse** and shows a countdown at the top of the board. Clock handles the alert, even when HomePulse is in the background. If no compatible app can be opened, HomePulse tells you and shows a silent countdown instead.
-- Tap a running countdown to manage the timer in **Clock**. Android doesn’t report pauses, changes or cancellations back to HomePulse. Tap the main clock to **Hide countdown** or **Start another**. Neither stops the original timer in Clock. **Time’s up** dismisses only the board display.
+- Tap the **clock**, enter a duration from one second to 24 hours, then tap **Start**. HomePulse asks Android’s default Clock app to start a timer and shows a countdown at the top of the board. Clock handles the alert, even when HomePulse is in the background. If no compatible app can be opened, HomePulse tells you and shows a silent countdown instead.
+- Tap the countdown to manage the timer in **Clock**. Tap the main clock to **Hide countdown** or **Start another**. Neither stops the original timer in Clock. **Time’s up** dismisses only the board display.
 - Tap **Add memo** or an existing note to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
 
 Only the foreground board keeps the display awake while charging. Opening an editor, leaving the app or disconnecting power restores normal timeout behavior. Swipe from the edge to reveal Android's system bars.
+
+## Optional Clock sync
+
+Tap the **clock → Sync with Clock**, then allow **HomePulse timer sync** in Android's notification access settings. Leave Clock's timer notifications enabled. Return to the board and start a timer. The setup window shows **Synced with Clock** when HomePulse can match its timer. Pause, resume, extend or cancel it in Clock; the board follows supported changes when you return. **Manage access** opens the same settings to revoke access.
+
+Android grants broad notification access. HomePulse filters by user and default Clock package before inspecting notification content. It matches the current board timer by its unique **HomePulse #…** label and notification key. Notification content is neither saved nor shared. Hiding the countdown stops tracking it.
+
+Android has no general timer query API. Sync needs an identifiable countdown notification; grouped timers, hidden labels, unrecognized pause text or some Clock apps may not work. Without a match, the board uses its last known timing. Only Clock can confirm whether its timer is running.
 
 ## Weather
 

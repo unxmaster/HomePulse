@@ -60,9 +60,14 @@ fun timerSeconds(hours: String, minutes: String, seconds: String): Int? {
 data class BoardTimer(
     val durationSeconds: Int,
     val startedAtMillis: Long,
-    val sentToClock: Boolean = false,
+    val clock: ClockTarget? = null,
+    val notificationKey: String? = null,
+    val pausedSeconds: Int? = null,
 ) : Serializable {
+    val sentToClock get() = clock != null
+
     fun remainingSeconds(nowMillis: Long): Int {
+        pausedSeconds?.let { return it }
         val elapsed = (nowMillis - startedAtMillis).coerceAtLeast(0) / 1_000
         return (durationSeconds - elapsed).coerceAtLeast(0).toInt()
     }
@@ -72,7 +77,7 @@ data class BoardTimer(
             val time = now()
             val remaining = remainingSeconds(time)
             emit(remaining)
-            if (remaining == 0) break
+            if (remaining == 0 || pausedSeconds != null) break
             // Align to the original start, even after a delayed frame or a background pause.
             delay(1_000 - (time - startedAtMillis) % 1_000)
         }

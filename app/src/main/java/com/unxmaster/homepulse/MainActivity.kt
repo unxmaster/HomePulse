@@ -1,11 +1,14 @@
 package com.unxmaster.homepulse
 
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -51,8 +56,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.unxmaster.homepulse.BoardViewModel.LocationAccess
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<BoardViewModel> { BoardViewModel.Factory }
@@ -85,13 +93,42 @@ private fun Context.openWeatherApp() =
         tryLaunch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_WEATHER))
 
 private fun Context.startTimer(seconds: Int): BoardTimer {
+    val label = getString(R.string.clock_timer_label, UUID.randomUUID().toString().take(6))
     val intent = Intent(AlarmClock.ACTION_SET_TIMER)
         .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-        .putExtra(AlarmClock.EXTRA_MESSAGE, getString(R.string.app_name))
+        .putExtra(AlarmClock.EXTRA_MESSAGE, label)
         .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+    val resolved = intent.resolveActivity(packageManager)?.packageName
+    // A system chooser is not a Clock app. Don't observe it when there is no default.
+    val packageName = resolved?.takeIf { name ->
+        packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .any { it.activityInfo.packageName == name }
+    }
     val sent = tryLaunch(intent)
     if (!sent) Toast.makeText(this, R.string.clock_unavailable, Toast.LENGTH_LONG).show()
-    return BoardTimer(seconds, SystemClock.elapsedRealtime(), sentToClock = sent)
+    return BoardTimer(seconds, SystemClock.elapsedRealtime(), if (sent) ClockTarget(packageName, label) else null)
+}
+
+private fun Context.hasClockAccess(): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(this, ClockTimerListener::class.java))
+    } else {
+        packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
+    }
+
+private fun Context.openClockAccess() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(
+                Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                ComponentName(this, ClockTimerListener::class.java).flattenToString(),
+            )
+        if (tryLaunch(intent)) return
+    }
+    if (!tryLaunch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))) {
+        Toast.makeText(this, R.string.clock_access_unavailable, Toast.LENGTH_LONG).show()
+    }
 }
 
 @Composable
@@ -104,8 +141,31 @@ private fun HomePulse(viewModel: BoardViewModel) {
     var showingForecast by rememberSaveable { mutableStateOf(false) }
     var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
     val context = LocalContext.current
+    var clockAccess by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        clockAccess = context.hasClockAccess()
         viewModel.setLocationAccess(if (context.hasWeatherPermission()) LocationAccess.Foreground else LocationAccess.None)
+    }
+    val watch = remember(clockAccess, timer?.clock) {
+        timer?.clock?.takeIf { clockAccess && it.packageName != null }?.let { ClockWatch(it, timer?.notificationKey) }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var synced by remember(watch) { mutableStateOf(false) }
+    LaunchedEffect(watch, lifecycle) {
+        if (watch == null) return@LaunchedEffect
+        ClockTimerListener.watch.value = watch
+        try {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                watch.observe { update ->
+                    synced = update != null && update.time !is ClockTime.Removed
+                    if (update != null && timer?.clock == watch.target) {
+                        timer = timer?.reconcile(update, SystemClock.elapsedRealtime())
+                    }
+                }
+            }
+        } finally {
+            ClockTimerListener.watch.compareAndSet(watch, null)
+        }
     }
     fun useCurrentLocation() {
         if (context.hasWeatherPermission()) {
@@ -194,6 +254,9 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 )
                 Editor.Timer -> TimerDialog(
                     timer = timer,
+                    clockAccess = clockAccess,
+                    synced = synced,
+                    onClockAccess = context::openClockAccess,
                     onStart = { seconds ->
                         timer = context.startTimer(seconds)
                         editor = null

@@ -17,6 +17,16 @@
     <string name="clear_timer">Clear timer</string>
     <string name="hide_countdown">Hide countdown</string>
     <string name="open_clock_timers">Open timers in Clock</string>
+    <string name="clock_timer_label" translatable="false">HomePulse #%1$s</string>
+    <string name="clock_sync">HomePulse timer sync</string>
+    <string name="clock_sync_setup">Sync with Clock</string>
+    <string name="clock_sync_explain">Sync is off. Android requires access to all notifications. HomePulse checks only Clock notifications for your timer, on this device.</string>
+    <string name="clock_sync_ready">Sync is enabled for compatible Clock timers.</string>
+    <string name="clock_synced">Synced with Clock</string>
+    <string name="clock_not_synced">No matching Clock notification. The countdown is an estimate.</string>
+    <string name="clock_manage_access">Manage access</string>
+    <string name="clock_access_unavailable">Couldn’t open notification access. Check Android Settings.</string>
+    <string name="timer_paused">Paused</string>
     <string name="clock_timer_hint">Clock handles the alert. Tap the countdown to open Clock.</string>
     <string name="clock_timer_running">Hiding the countdown or starting another timer won’t stop the current one in Clock.</string>
     <string name="clock_unavailable">Couldn’t start a timer in Clock. HomePulse will show a silent countdown only.</string>

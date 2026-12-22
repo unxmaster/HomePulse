@@ -51,14 +51,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.unxmaster.homepulse.BoardSize as Dimens
 
 @Composable
-fun TimerDialog(timer: BoardTimer?, onStart: (Int) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
+fun TimerDialog(
+    timer: BoardTimer?,
+    clockAccess: Boolean,
+    synced: Boolean,
+    onClockAccess: () -> Unit,
+    onStart: (Int) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     Dialog(onDismissRequest = onDismiss) {
-        TimerPanel(timer, onStart, onClear, onDismiss)
+        TimerPanel(timer, clockAccess, synced, onClockAccess, onStart, onClear, onDismiss)
     }
 }
 
 @Composable
-private fun TimerPanel(timer: BoardTimer?, onStart: (Int) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
+private fun TimerPanel(
+    timer: BoardTimer?,
+    clockAccess: Boolean,
+    synced: Boolean,
+    onClockAccess: () -> Unit,
+    onStart: (Int) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var hours by rememberSaveable { mutableStateOf("") }
     var minutes by rememberSaveable { mutableStateOf("") }
     var seconds by rememberSaveable { mutableStateOf("") }
@@ -93,6 +109,21 @@ private fun TimerPanel(timer: BoardTimer?, onStart: (Int) -> Unit, onClear: () -
                         stringResource(if (sentToClock) R.string.clock_timer_running else R.string.clock_timer_hint),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+            Column {
+                val status = when {
+                    !clockAccess -> R.string.clock_sync_explain
+                    synced -> R.string.clock_synced
+                    sentToClock -> R.string.clock_not_synced
+                    else -> R.string.clock_sync_ready
+                }
+                Text(
+                    stringResource(status), style = MaterialTheme.typography.bodyMedium,
+                    color = if (synced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClockAccess) {
+                    Text(stringResource(if (clockAccess) R.string.clock_manage_access else R.string.clock_sync_setup))
                 }
             }
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
@@ -151,11 +182,15 @@ fun TimerReadout(timer: BoardTimer, compact: Boolean, actions: BoardActions) = k
                 )
                 Text(stringResource(R.string.done), style = type.labelLarge)
             } else {
-                CircularProgressIndicator(
-                    progress = { remaining.toFloat() / timer.durationSeconds },
-                    modifier = Modifier.size(if (compact) Dimens.icon else Dimens.large),
-                    trackColor = colors.outline,
-                )
+                if (timer.pausedSeconds != null) {
+                    Text(stringResource(R.string.timer_paused), color = colors.primary, style = type.labelLarge)
+                } else {
+                    CircularProgressIndicator(
+                        progress = { remaining.toFloat() / timer.durationSeconds },
+                        modifier = Modifier.size(if (compact) Dimens.icon else Dimens.large),
+                        trackColor = colors.outline,
+                    )
+                }
                 val style = if (compact) type.headlineSmall else type.displaySmall
                 BasicText(
                     text = timerText(remaining, LocalConfiguration.current.locales[0]),
@@ -170,13 +205,23 @@ fun TimerReadout(timer: BoardTimer, compact: Boolean, actions: BoardActions) = k
 @Preview(name = "Timer setup", widthDp = 340)
 @Composable
 fun TimerSetupPreview() {
-    HomePulseTheme { TimerPanel(null, {}, {}, {}) }
+    HomePulseTheme { TimerPanel(null, false, false, {}, {}, {}, {}) }
 }
 
 @Preview(name = "Clock timer", widthDp = 320)
 @Composable
 fun ClockTimerPreview() {
-    HomePulseTheme { TimerPanel(BoardTimer(60, SystemClock.elapsedRealtime(), sentToClock = true), {}, {}, {}) }
+    HomePulseTheme {
+        TimerPanel(BoardTimer(60, SystemClock.elapsedRealtime(), ClockTarget(null, "HomePulse")), true, true, {}, {}, {}, {})
+    }
+}
+
+@Preview(name = "Paused timer", widthDp = 224)
+@Composable
+fun PausedTimerPreview() {
+    HomePulseTheme {
+        TimerReadout(BoardTimer(5400, 0, ClockTarget(null, "HomePulse"), pausedSeconds = 4202), true, previewActions)
+    }
 }
 
 @Preview(name = "Finished timer")

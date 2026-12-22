@@ -5,18 +5,26 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.view.Window
 import androidx.core.content.ContextCompat
 import java.time.LocalTime
 
-internal fun Context.observeAlwaysOn(
+internal fun Context.observeBoardPower(
+    window: Window,
     settings: BoardSettings,
     screenSaver: Boolean,
+    now: () -> LocalTime = LocalTime::now,
     onChange: (Boolean) -> Unit,
-): BroadcastReceiver {
+): () -> Unit {
     val battery = getSystemService(BatteryManager::class.java)
+    val brightness = if (settings.brightnessMode == BrightnessMode.Adaptive) {
+        BoardBrightness(window, settings).takeIf { it.start() }
+    } else null
     var last: Boolean? = null
     fun refresh() {
-        val awake = settings.allowsAlwaysOn(battery.isCharging, LocalTime.now(), screenSaver)
+        val time = now()
+        val awake = settings.allowsAlwaysOn(battery.isCharging, time, screenSaver, canDim = brightness != null)
+        brightness?.setDimmed(settings.dimDuringSleep && settings.inSleepHours(time))
         if (last != awake) {
             last = awake
             onChange(awake)
@@ -34,5 +42,8 @@ internal fun Context.observeAlwaysOn(
     }
     ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     refresh()
-    return receiver
+    return {
+        unregisterReceiver(receiver)
+        brightness?.stop()
+    }
 }

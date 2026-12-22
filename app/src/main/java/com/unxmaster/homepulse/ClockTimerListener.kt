@@ -49,7 +49,7 @@ class ClockTimerListener : NotificationListenerService() {
                             return@collect
                         }
                         active.forEach { onNotificationPosted(it) }
-                        current.snapshot(active.mapTo(mutableSetOf()) { it.key }, SystemClock.elapsedRealtime())
+                        current.snapshot(active.mapTo(mutableSetOf()) { it.key })
                     } catch (error: SecurityException) {
                         Log.w("HomePulse", "Clock notification access was revoked", error)
                         current.disconnected()
@@ -78,7 +78,8 @@ class ClockTimerListener : NotificationListenerService() {
             extras.getCharSequence(Notification.EXTRA_SUB_TEXT),
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
         ).mapTo(mutableListOf()) { it.toString() }
-        val offset = SystemClock.elapsedRealtime() - System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
+        val offset = now - System.currentTimeMillis()
         val deadline = if (notification.`when` > 0 && extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) &&
             extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)
         ) {
@@ -92,7 +93,7 @@ class ClockTimerListener : NotificationListenerService() {
         ) return
         current.posted(
             sbn.packageName, sbn.key, fields, notification.actions.orEmpty().map { it.title.toString() },
-            deadline, sbn.postTime + offset,
+            deadline, sbn.postTime + offset, now,
         )
     }
 
@@ -100,8 +101,8 @@ class ClockTimerListener : NotificationListenerService() {
         val current = watch.value ?: return
         if (sbn.user != Process.myUserHandle() || sbn.packageName !in clockPackages) return
         val cancelledByClock = reason == REASON_APP_CANCEL || reason == REASON_APP_CANCEL_ALL ||
-            reason == REASON_CANCEL || reason == REASON_CANCEL_ALL
-        current.removed(sbn.key, cancelledByClock, SystemClock.elapsedRealtime())
+            reason == REASON_CANCEL || reason == REASON_CANCEL_ALL || reason == REASON_CLICK
+        current.removed(sbn.key, cancelledByClock)
     }
 
     // DeskClock renders the label and countdown in a custom notification instead of extras.

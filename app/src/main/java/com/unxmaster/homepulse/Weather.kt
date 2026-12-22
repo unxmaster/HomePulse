@@ -360,15 +360,15 @@ private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings, 
                 }
             }
             Row(
-                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.small),
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.tiny),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     painterResource(weatherIcon(entry.code, entry !is ForecastHour || entry.daytime)),
                     contentDescription = null, modifier = Modifier.size(Dimens.icon), tint = colors.primary,
                 )
-                Text(label, Modifier.weight(1f))
-                Text(forecastCondition(entry), Modifier.weight(2f), color = colors.onSurfaceVariant)
+                Text(label, Modifier.weight(1.2f))
+                Text(forecastCondition(entry), Modifier.weight(3f), color = colors.onSurfaceVariant)
                 FlowRow(
                     Modifier.weight(if (entry is ForecastDay) 1.5f else 1f),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.small, Alignment.End),

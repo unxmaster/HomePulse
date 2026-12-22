@@ -42,6 +42,22 @@ class BoardSettingsTest {
     }
 
     @Test
+    fun `dim only needs adaptive light control and never overrides charging or system timeout`() {
+        val settings = BoardSettings(brightnessMode = BrightnessMode.Adaptive, sleepAction = SleepAction.DimOnly)
+        val midnight = LocalTime.MIDNIGHT
+        for (saver in listOf(false, true)) {
+            assertTrue(settings.allowsAlwaysOn(true, midnight, saver))
+            assertFalse(settings.allowsAlwaysOn(false, midnight, saver))
+            assertFalse(settings.allowsAlwaysOn(true, midnight, saver, canDim = false))
+            assertFalse(settings.copy(brightnessMode = BrightnessMode.System).allowsAlwaysOn(true, midnight, saver))
+            assertFalse(settings.copy(sleepAction = SleepAction.Timeout).allowsAlwaysOn(true, midnight, saver))
+        }
+        val system = settings.copy(screenOnMode = ScreenOnMode.System)
+        assertFalse(system.allowsAlwaysOn(true, midnight, false))
+        assertTrue(system.allowsAlwaysOn(true, midnight, true))
+    }
+
+    @Test
     fun `a daytime sleep period respects minutes and matching times pause the whole day`() {
         val settings = BoardSettings(sleepStart = LocalTime.of(12, 15), sleepEnd = LocalTime.of(13, 45))
         assertTrue(settings.allowsAlwaysOn(true, LocalTime.MIDNIGHT, false))

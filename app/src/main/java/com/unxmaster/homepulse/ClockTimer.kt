@@ -11,7 +11,7 @@ data class ClockTarget(val packageName: String, val label: String? = null) : Ser
 internal sealed interface ClockTime {
     data class Running(val deadlineMillis: Long) : ClockTime
     data class Paused(val seconds: Int?, val atMillis: Long) : ClockTime
-    data class Removed(val atMillis: Long) : ClockTime
+    data object Removed : ClockTime
 }
 
 internal data class ClockUpdate(val key: String, val time: ClockTime, val clock: ClockTarget)
@@ -43,8 +43,10 @@ private fun clockTime(
     return null
 }
 
-private fun BoardTimer.matchesDeadline(time: ClockTime) = time is ClockTime.Running &&
-    abs(time.deadlineMillis - (startedAtMillis + durationSeconds * 1_000L)) <= 2_500L
+private fun BoardTimer.matchesDeadline(time: ClockTime, last: ClockTime? = null): Boolean {
+    val expected = (last as? ClockTime.Running)?.deadlineMillis ?: (startedAtMillis + durationSeconds * 1_000L)
+    return time is ClockTime.Running && abs(time.deadlineMillis - expected) <= 2_500L
+}
 
 private fun BoardTimer.matchesHidden(packageName: String, key: String, fields: List<String>, time: ClockTime): Boolean {
     if (clock?.packageName != packageName) return false
@@ -61,7 +63,7 @@ internal class ClockWatch(private val timer: BoardTimer?, private val hidden: Bo
     suspend fun observe(onUpdate: (ClockUpdate?) -> Unit) {
         latest.collectLatest { update ->
             // DeskClock hides its notification while open. Give it time to repost on return.
-            if (update?.time is ClockTime.Removed) delay(1_500)
+            if (update?.time == ClockTime.Removed) delay(1_500)
             onUpdate(update)
         }
     }
@@ -73,6 +75,7 @@ internal class ClockWatch(private val timer: BoardTimer?, private val hidden: Bo
         actions: List<String>,
         deadlineMillis: Long?,
         postedMillis: Long,
+        nowMillis: Long = postedMillis,
     ) {
         if (timer != null && target?.packageName != packageName) return
         val time = clockTime(fields, actions, deadlineMillis, postedMillis)
@@ -80,7 +83,9 @@ internal class ClockWatch(private val timer: BoardTimer?, private val hidden: Bo
             time == null -> null
             timer == null -> {
                 if (key != null && key != notificationKey) return
-                if (time is ClockTime.Running && time.deadlineMillis - postedMillis !in 1..86_400_000L) return
+                if (time is ClockTime.Running) {
+                    if (time.deadlineMillis <= nowMillis || time.deadlineMillis - postedMillis !in 1..86_400_000L) return
+                }
                 if (time is ClockTime.Paused && time.seconds == null) return
                 if (hidden?.matchesHidden(packageName, notificationKey, fields, time) == true) return
                 ClockTarget(packageName)
@@ -92,13 +97,16 @@ internal class ClockWatch(private val timer: BoardTimer?, private val hidden: Bo
                 val text = field.replace(duration, "").trim()
                 text.isEmpty() || text.equals("Paused", true) || text.equals("Timer paused", true)
             } -> target
-            // Some clocks drop EXTRA_MESSAGE. Bind only near the deadline we requested.
-            key == null && timer.matchesDeadline(time) && fields.none { "HomePulse #" in it } -> ClockTarget(packageName)
+            // Clock can omit EXTRA_MESSAGE initially or strip it when the alarm rings.
+            (key == null || key == notificationKey) && timer.matchesDeadline(time, latest.value?.time) &&
+                fields.none { "HomePulse #" in it } -> if (key == null) ClockTarget(packageName) else target
             else -> null
         }
         if (clock == null || time == null) {
             if (key == notificationKey) {
-                key = null
+                // A ringing alert can replace the countdown. Keep its key until dismissal
+                // unless Clock has reused it for a different timer.
+                if (target == null || time != null) key = null
                 latest.value = null
             }
             return
@@ -107,15 +115,15 @@ internal class ClockWatch(private val timer: BoardTimer?, private val hidden: Bo
         latest.value = ClockUpdate(notificationKey, time, clock)
     }
 
-    fun snapshot(keys: Set<String>, now: Long) {
+    fun snapshot(keys: Set<String>) {
         // Clock can cancel a previously matched timer while HomePulse isn't listening.
-        key?.takeUnless { it in keys }?.let { removed(it, true, now) }
+        key?.takeUnless { it in keys }?.let { removed(it, true) }
     }
 
-    fun removed(notificationKey: String, cancelledByClock: Boolean, now: Long) {
+    fun removed(notificationKey: String, cancelledByClock: Boolean) {
         if (key != notificationKey) return
         val clock = latest.value?.clock ?: target ?: return
-        latest.value = if (cancelledByClock) ClockUpdate(notificationKey, ClockTime.Removed(now), clock) else null
+        latest.value = if (cancelledByClock) ClockUpdate(notificationKey, ClockTime.Removed, clock) else null
     }
 
     fun disconnected() {
@@ -140,6 +148,6 @@ internal fun BoardTimer?.reconcile(update: ClockUpdate, now: Long): BoardTimer? 
             val seconds = time.seconds ?: this?.remainingSeconds(time.atMillis) ?: return null
             BoardTimer(maxOf(this?.durationSeconds ?: 0, seconds), this?.startedAtMillis ?: now, update.clock, update.key, seconds)
         }
-        is ClockTime.Removed -> this?.takeIf { remainingSeconds(time.atMillis) == 0 }
+        ClockTime.Removed -> null
     }
 }

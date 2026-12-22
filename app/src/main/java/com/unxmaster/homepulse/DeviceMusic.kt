@@ -1,5 +1,6 @@
 package com.unxmaster.homepulse
 
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.ContentResolver
 import android.graphics.Bitmap
@@ -31,6 +32,8 @@ data class NowPlaying(
     val previous: (() -> Unit)?,
     val playPause: (() -> Unit)?,
     val next: (() -> Unit)?,
+    val playerPackage: String,
+    val sessionActivity: () -> PendingIntent? = { null },
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -114,5 +117,8 @@ private fun MediaController.track(state: PlaybackState?, info: MediaMetadata?): 
             supports(toggle or PlaybackState.ACTION_PLAY_PAUSE)
         },
         next = controls::skipToNext.takeIf { supports(PlaybackState.ACTION_SKIP_TO_NEXT) },
+        playerPackage = packageName,
+        // A player can change its launch activity without a metadata or playback callback.
+        sessionActivity = this::getSessionActivity,
     )
 }

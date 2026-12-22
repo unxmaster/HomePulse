@@ -84,13 +84,13 @@ class BoardDreamService : DreamService(), SavedStateRegistryOwner, ViewModelStor
                             val settings = current.settings
                             var active by remember { mutableStateOf(false) }
                             LifecycleResumeEffect(settings) {
-                                val receiver = observeAlwaysOn(settings, screenSaver = true) { awake ->
+                                val stop = observeBoardPower(window, settings, screenSaver = true) { awake ->
                                     isScreenBright = awake
                                     active = awake
                                     if (!awake) finish()
                                 }
                                 onPauseOrDispose {
-                                    unregisterReceiver(receiver)
+                                    stop()
                                     isScreenBright = false
                                     active = false
                                 }

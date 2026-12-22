@@ -1,15 +1,21 @@
 package com.unxmaster.homepulse
 
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -17,7 +23,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
@@ -112,6 +120,42 @@ class MusicControlsTest {
                 .setNotificationListenerAccessGranted(listener, false)
             host.resume()
             ui.onNodeWithText("Morning light").assertDoesNotExist()
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun `art and song details open the session or its own launcher when the activity expires`() = runTest {
+        val playerApp = ComponentName("test.player", "Player")
+        shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(playerApp)
+            addIntentFilterForActivity(playerApp, IntentFilter(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            })
+        }
+        fun screen(action: String) = PendingIntent.getActivity(
+            app, 0, Intent(action).setComponent(playerApp), PendingIntent.FLAG_IMMUTABLE,
+        )
+        controller.setPackageName(playerApp.packageName)
+        controller.setSessionActivity(screen("test.player.NOW_PLAYING"))
+        startPlayer()
+        val playing = requireNotNull(observeNowPlaying(manager, listener).first())
+        val host = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            host.get().setContent { HomePulseTheme { MusicControls(playing) } }
+            ui.onNodeWithContentDescription("Album art").performTouchInput { click() }
+            assertEquals("test.player.NOW_PLAYING", shadowOf(app).nextStartedActivity.action)
+            val session = screen("test.player.UPDATED")
+            controller.setSessionActivity(session)
+            ui.onNodeWithText("Morning light", useUnmergedTree = true).performTouchInput { click() }
+            assertEquals("test.player.UPDATED", shadowOf(app).nextStartedActivity.action)
+            session.cancel()
+            ui.onNodeWithText("The Waves", useUnmergedTree = true).performTouchInput { click() }
+            val fallback = shadowOf(app).nextStartedActivity
+            assertEquals(Intent.ACTION_MAIN, fallback.action)
+            assertTrue(fallback.hasCategory(Intent.CATEGORY_LAUNCHER))
+            assertEquals(playerApp, fallback.component)
         } finally {
             host.close()
         }

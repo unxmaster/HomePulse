@@ -27,25 +27,30 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 - With multiple photos, choose **Ordered** (thumbnail order) or **Random** and an interval of 10 seconds, 30 seconds, 1 minute or 5 minutes. Random shows every photo once before reshuffling, without back-to-back repeats. Rotating the board preserves the current photo and its remaining time.
 - Swipe from the edge to reveal Android's system bars.
 
-## Charging and sleep mode
+## Brightness, charging and sleep mode
 
-**Customize → Keep board on** defaults to **Charging only**. On battery you can still open the board, but it uses Android’s normal screen timeout and the screen saver stops. Choose **System timeout** to let the board time out even while charging. Opening a dialog or leaving HomePulse also restores the normal timeout. For extended use, lower the brightness to reduce the risk of screen burn-in.
+**Customize → Display brightness** defaults to **Follow system**. Choose **HomePulse Adaptive** to adjust the board and screen saver to room light. Drag the two slider handles to set the dark-room minimum (5% by default) and bright-room maximum (40%). HomePulse ignores brief shadows and fades between levels. It uses the ambient light sensor, not a camera, and changes only the current window’s brightness. Leaving the board restores Android brightness.
 
-**Customize → Sleep mode** is on by default from **11:00 PM to 6:00 AM** every day, in the device’s local time. Tap **Start time** or **End time** to change it. During those hours the board stops keeping the screen awake and the screen saver exits, even while charging. Matching times pause both all day. Turning off sleep mode preserves your times.
+**Customize → Keep board on** defaults to **Charging only**. On battery the board uses Android’s normal screen timeout and the screen saver stops. Choose **System timeout** to let the board time out even while charging. Opening a dialog or leaving HomePulse also restores the normal timeout.
 
-At the end time, a charging board that’s still open can stay awake again. HomePulse never forces the screen off, wakes a sleeping device or bypasses the lock screen. If the display is off, wake it normally.
+**Customize → Sleep mode** defaults to **11:00 PM to 6:00 AM** in local time. Tap **Start time** or **End time** to change it. Matching times apply the selected behavior all day. Turning off sleep mode preserves your times.
+
+- **Allow screen timeout** (default): The board stops keeping the screen awake and the screen saver exits, even while charging. This also applies with **Follow system** or if the light sensor is unavailable.
+- **Dim only** (with **HomePulse Adaptive**): Hold the dark-room minimum during sleep hours, then resume adapting to the room. Use **Charging only** to keep the board visible overnight while plugged in. **System timeout** still lets the board time out. The screen saver can keep running while charging.
+
+HomePulse never forces the screen off, wakes a sleeping device or bypasses the lock screen. If the display is off, wake it normally.
 
 ## Music controls
 
 Turn on **Customize → Show music controls**. If needed, tap **Set up notification access** and allow **HomePulse music and timers** in Android Settings. This is the same broad access used for Clock sync. Turning off music controls stops media monitoring without revoking Clock access.
 
-Start playback in another app. The main board shows the song title, artist and album art supplied by the player, with **Previous**, **Play/Pause** and **Next**. Unsupported actions are disabled. Playing sessions take priority over paused ones. The panel stays available while paused and disappears when the session ends. It never appears in the screen saver.
+Start playback in another app. The main board shows the song title, artist and album art supplied by the player, with **Previous**, **Play/Pause** and **Next**. Tap the artwork, title or artist to open that player. Unsupported actions are disabled. Playing sessions take priority over paused ones. The panel stays available while paused and disappears when the session ends. It never appears in the screen saver.
 
 HomePulse uses Android media sessions, not notification text, for playback. It doesn't save listening history or download artwork from the internet. Players that don't publish a media session won't appear.
 
 ## Optional Clock sync
 
-Tap the **clock → Sync with Clock**, then allow **HomePulse music and timers** in Android's notification access settings. Leave Clock's timer notifications enabled. Start a timer in HomePulse or directly in a compatible Clock app. The board follows one timer at a time. Tap the main clock to check for **Synced with Clock**. Pause, resume, extend or cancel the timer in Clock; HomePulse rechecks notifications when you return. A canceled countdown may take a moment to clear because some Clock apps briefly hide active timers. **Manage access** opens the same settings to revoke access for both Clock sync and music controls.
+Tap the **clock → Sync with Clock**, then allow **HomePulse music and timers** in Android's notification access settings. Leave Clock's timer notifications enabled. Start a timer in HomePulse or directly in a compatible Clock app. The board follows one timer at a time. Tap the main clock to check for **Synced with Clock**. Pause, resume, extend or cancel the timer in Clock; HomePulse rechecks notifications when you return. Canceling a synced timer or dismissing its alert in Clock clears the board countdown. This can take a moment because some Clock apps briefly hide active timers. **Manage access** opens the same settings to revoke access for both Clock sync and music controls.
 
 Android grants broad notification access. While the main board is active, HomePulse checks only the current user's apps that handle Android's timer command. For timers started from the board, it checks the selected Clock app for the **HomePulse #…** label or a closely matching deadline if the label is missing. HomePulse uses the notification key to follow the timer. It doesn't store or share notification text.
 
@@ -65,12 +70,12 @@ Current, daily and hourly requests use [Open-Meteo](https://open-meteo.com/) wit
 
 ## Optional screen saver
 
-Tap **Customize → Set up screen saver**. In Android Settings, enable the screen saver, select **HomePulse** and choose when to start it. While charging outside sleep hours, go to the Home screen or choose **System timeout** in HomePulse, then let the display time out naturally. Pressing the power button locks the device instead.
+Tap **Customize → Set up screen saver**. In Android Settings, enable the screen saver, select **HomePulse** and choose when to start it. While charging outside sleep hours (or with **Dim only**), go to the Home screen or choose **System timeout** in HomePulse, then let the display time out naturally. Pressing the power button locks the device instead.
 
 Taps stay in the screen saver. Tap the **weather** to see the forecast. Close a panel with **Done**, **Cancel**, a tap outside it or **Back**. Use **×** at the top right or **Back** on the board to exit.
 
 - **Events** are off in the saver by default. Enable **Customize → Show upcoming events → Show events in screen saver** and grant Calendar access in the app. While the device is unlocked, anyone nearby can scroll the selected calendars and tap an event to read its location and notes. HomePulse hides the agenda and closes details when it detects a lock.
-- Tap the **clock** to start a screen-saver timer. The countdown stays visible on the board and plays the device alarm sound when it finishes, subject to sound settings. Tap the countdown and choose **Clear timer** to cancel. **Leaving the saver, unplugging or entering sleep hours ends this timer.** For an alert that continues afterward, start a Clock timer from the regular app instead.
+- Tap the **clock** to start a screen-saver timer. The countdown stays visible on the board and plays the device alarm sound when it finishes, subject to sound settings. Tap the countdown and choose **Clear timer** to cancel. **Leaving the saver, unplugging or entering sleep hours with Allow screen timeout ends this timer.** For an alert that continues afterward, start a Clock timer from the regular app instead.
 
 The screen saver shows the same photos and visible memo without editing controls, so choose content suitable for anyone nearby. It uses the saved city or, when permitted, an Android location fix no more than 30 minutes old. It never prompts or requests a new fix and hides unavailable weather. HomePulse never launches itself on power connection or dismisses the lock screen.
 

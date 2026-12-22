@@ -2,7 +2,9 @@ package com.unxmaster.homepulse
 
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.READ_CALENDAR
+import android.app.ActivityOptions
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -13,6 +15,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.Settings
+import android.util.Log
+import android.view.Window
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -70,7 +74,7 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
-        setContent { HomePulse(viewModel) }
+        setContent { HomePulse(viewModel, window) }
     }
 }
 
@@ -92,6 +96,35 @@ private fun Context.tryLaunch(intent: Intent): Boolean = try {
 private fun Context.openWeatherApp() =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         tryLaunch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_WEATHER))
+
+internal fun Context.openMusicPlayer(track: NowPlaying) {
+    try {
+        val activity = track.sessionActivity()?.takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.S || it.isActivity }
+        if (activity != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                // Allow this user tap to open the session activity from the visible board.
+                val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                } else {
+                    @Suppress("DEPRECATION")
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                }
+                activity.send(ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(mode).toBundle())
+            } else {
+                activity.send()
+            }
+            return
+        }
+    } catch (error: PendingIntent.CanceledException) {
+        Log.w("HomePulse", "Player session activity expired", error)
+    } catch (error: SecurityException) {
+        Log.w("HomePulse", "Player session activity denied", error)
+    }
+    val launcher = packageManager.getLaunchIntentForPackage(track.playerPackage)
+    if (launcher == null || !tryLaunch(launcher)) {
+        Toast.makeText(this, R.string.music_player_unavailable, Toast.LENGTH_SHORT).show()
+    }
+}
 
 private fun Context.openScreenSaverSettings() {
     if (tryLaunch(Intent(Settings.ACTION_DREAM_SETTINGS))) return
@@ -142,7 +175,7 @@ private fun Context.openNotificationAccess() {
 }
 
 @Composable
-private fun HomePulse(viewModel: BoardViewModel) {
+private fun HomePulse(viewModel: BoardViewModel, window: Window) {
     val board by viewModel.board.collectAsStateWithLifecycle()
     val error by viewModel.saveError.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
@@ -170,7 +203,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
             ClockTimerListener.watch.value = watch
             try {
                 watch.observe { update ->
-                    synced = update != null && update.time !is ClockTime.Removed
+                    synced = update != null && update.time != ClockTime.Removed
                     if (update != null && timer?.clock == watch.target && timer?.sentToClock != false) {
                         timer = timer.reconcile(update, SystemClock.elapsedRealtime())
                     }
@@ -313,7 +346,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onDismiss = { editor = null },
                 )
                 null -> if (error == null && !choosingCity && prompt == null && !showingForecast && selectedEvent == null) {
-                    KeepBoardAwake(settings)
+                    BoardPower(settings, window)
                 }
             }
             if (agenda is Agenda.Upcoming && selectedEvent != null) {
@@ -371,15 +404,15 @@ private fun HomePulse(viewModel: BoardViewModel) {
 }
 
 @Composable
-private fun KeepBoardAwake(settings: BoardSettings) {
-    if (settings.screenOnMode == ScreenOnMode.System) return
+private fun BoardPower(settings: BoardSettings, window: Window) {
+    if (settings.screenOnMode == ScreenOnMode.System && settings.brightnessMode == BrightnessMode.System) return
     val view = LocalView.current
-    LifecycleResumeEffect(view, settings) {
-        val receiver = view.context.observeAlwaysOn(settings, screenSaver = false) { awake ->
+    LifecycleResumeEffect(view, window, settings) {
+        val stop = view.context.observeBoardPower(window, settings, screenSaver = false) { awake ->
             view.keepScreenOn = awake
         }
         onPauseOrDispose {
-            view.context.unregisterReceiver(receiver)
+            stop()
             view.keepScreenOn = false
         }
     }

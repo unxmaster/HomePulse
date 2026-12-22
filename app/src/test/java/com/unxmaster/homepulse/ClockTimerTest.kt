@@ -48,11 +48,11 @@ class ClockTimerTest {
         watch.posted("clock", "key", listOf(label), emptyList(), null, 0)
         assertNull(update)
         watch.posted("clock", "key", listOf(label), listOf("Pause"), 60_000, 0)
-        watch.removed("other", true, 1_000)
+        watch.removed("other", true)
         advanceTimeBy(3_000)
         assertEquals(ClockTime.Running(60_000), update?.time)
         watch.posted("clock", "key", listOf("Tea", "Paused"), emptyList(), 90_000, 4_000)
-        watch.removed("key", true, 5_000)
+        watch.removed("key", true)
         advanceTimeBy(3_000)
         assertNull(update)
     }
@@ -77,12 +77,12 @@ class ClockTimerTest {
             watch.observe { if (it != null) board = board?.reconcile(it, currentTime) }
         }
         watch.posted("clock", "key", listOf(label), emptyList(), 60_000, 0)
-        watch.removed("key", true, 1_000)
+        watch.removed("key", true)
         advanceTimeBy(500)
         watch.posted("clock", "key", listOf("Paused"), listOf("Resume"), 62_350, 10_000)
         advanceTimeBy(3_000)
         assertEquals(53, board?.pausedSeconds)
-        watch.removed("key", true, 15_000)
+        watch.removed("key", true)
         advanceTimeBy(3_000)
         assertNull(board)
     }
@@ -96,7 +96,7 @@ class ClockTimerTest {
             restored.observe { if (it != null) board = board?.reconcile(it, 90_000) }
         }
         assertEquals(49, board?.pausedSeconds)
-        restored.removed("key", false, 20_000)
+        restored.removed("key", false)
         restored.disconnected()
         advanceTimeBy(3_000)
         assertEquals(49, board?.pausedSeconds)
@@ -109,12 +109,12 @@ class ClockTimerTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             restored.observe { if (it != null) board = board.reconcile(it, currentTime) }
         }
-        restored.snapshot(emptySet(), currentTime)
+        restored.snapshot(emptySet())
         advanceTimeBy(500)
         restored.posted("clock", "key", listOf(label), emptyList(), 60_000, 0)
         advanceTimeBy(2_000)
         assertEquals(58, board?.remainingSeconds(currentTime))
-        restored.snapshot(setOf("other"), currentTime)
+        restored.snapshot(setOf("other"))
         advanceTimeBy(2_000)
         assertNull(board)
     }
@@ -146,8 +146,33 @@ class ClockTimerTest {
     }
 
     @Test
-    fun `expiration retains the finished readout but cancellation before the deadline clears it`() {
-        assertEquals(timer, timer.reconcile(ClockUpdate("key", ClockTime.Removed(60_000), target), 62_000))
-        assertNull(timer.reconcile(ClockUpdate("key", ClockTime.Removed(59_900), target), 62_000))
+    fun `a ringing notification without a countdown keeps the finished readout only until dismissal`() = runTest {
+        var board: BoardTimer? = timer
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            watch.observe { if (it != null) board = board.reconcile(it, currentTime) }
+        }
+        watch.posted("clock", "key", listOf(label), listOf("Pause"), 60_000, 0)
+        advanceTimeBy(60_000)
+        watch.posted("clock", "key", listOf("Time's up"), listOf("Dismiss"), null, currentTime)
+        advanceTimeBy(2_000)
+        assertEquals(0, board?.remainingSeconds(currentTime))
+        watch.removed("key", true)
+        advanceTimeBy(2_000)
+        assertNull(board)
+    }
+
+    @Test
+    fun `dismissal still clears a timer when the alert drops its label but retains its deadline`() = runTest {
+        var board: BoardTimer? = timer
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            watch.observe { if (it != null) board = board.reconcile(it, currentTime) }
+        }
+        watch.posted("clock", "key", listOf(label), listOf("Pause"), 60_000, 0)
+        watch.posted("clock", "key", listOf(label), listOf("Pause"), 120_000, 10_000)
+        advanceTimeBy(120_000)
+        watch.posted("clock", "key", listOf("Time's up"), listOf("Dismiss"), 120_000, currentTime)
+        watch.removed("key", true)
+        advanceTimeBy(2_000)
+        assertNull(board)
     }
 }

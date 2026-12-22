@@ -299,11 +299,13 @@ class BoardInteractionTest {
         shadowOf(app.getSystemService(NotificationManager::class.java))
             .setNotificationListenerAccessGranted(ComponentName(app, ClockTimerListener::class.java), true)
         val now = System.currentTimeMillis()
-        fun countdown(pkg: String, label: String = "Tea", seconds: Int = 180) = StatusBarNotification(
-            pkg, pkg, 42, null, 0, 0, 0,
-            Notification.Builder(app, "timer").setContentTitle(label).setWhen(now + seconds * 1_000L)
+        fun countdown(
+            pkg: String, label: String = "Tea", seconds: Int = 180, id: Int = 42, posted: Long = now,
+        ) = StatusBarNotification(
+            pkg, pkg, id, null, 0, 0, 0,
+            Notification.Builder(app, "timer").setContentTitle(label).setWhen(posted + seconds * 1_000L)
                 .setUsesChronometer(true).setChronometerCountDown(true).build(),
-            Process.myUserHandle(), now,
+            Process.myUserHandle(), posted,
         )
         shadowOf(listener).addActiveNotification(countdown("not.a.clock"))
         listener.onListenerConnected()
@@ -335,9 +337,24 @@ class BoardInteractionTest {
             ui.onNode(openTimers).assertDoesNotExist()
 
             board.pause()
-            shadowOf(listener).addActiveNotification(countdown(clock.packageName))
+            val external = shadowOf(listener).addActiveNotification(countdown(clock.packageName, seconds = 10))
             board.resume()
             ui.waitUntilExactlyOneExists(openTimers, 5_000)
+            ui.onNode(openTimers).assertIsDisplayed()
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(11))
+            ui.mainClock.advanceTimeBy(1_100)
+            ui.onNodeWithText("Time’s up").assertIsDisplayed()
+            board.pause()
+            listener.cancelNotification(external)
+            board.resume()
+            ui.mainClock.advanceTimeBy(2_000)
+            ui.onNodeWithText("Time’s up").assertDoesNotExist()
+            ui.onNode(openTimers).assertDoesNotExist()
+
+            // A snapshot can contain an expired countdown before a live one from the same app.
+            listener.onNotificationPosted(countdown(clock.packageName, seconds = 10, posted = now - 60_000))
+            ui.onNode(openTimers).assertDoesNotExist()
+            listener.onNotificationPosted(countdown(clock.packageName, id = 43))
             ui.onNode(openTimers).assertIsDisplayed()
         } finally {
             board.close()
@@ -385,7 +402,7 @@ class BoardInteractionTest {
     fun `music controls fit beside the clock and agenda in narrow and short board layouts`() {
         val size = mutableStateOf(DpSize(360.dp, 600.dp))
         val settings = BoardSettings(showMusic = true, position = Position.Center, memo = "Reminder", fahrenheit = false)
-        val music = NowPlaying("Morning light", "The Waves", null, null, false, {}, {}, {})
+        val music = NowPlaying("Morning light", "The Waves", null, null, false, {}, {}, {}, "test.player")
         val weather = Weather.Current(null, Coordinates(48.85, 2.35), 18.0, 0, true)
         val agenda = Agenda.Upcoming(emptyList(), ZoneId.systemDefault())
         host.get().setContent {
@@ -397,7 +414,7 @@ class BoardInteractionTest {
                 }
             }
         }
-        for (layout in listOf(size.value, DpSize(740.dp, 360.dp))) {
+        for (layout in listOf(size.value, DpSize(740.dp, 360.dp), DpSize(960.dp, 600.dp))) {
             size.value = layout
             ui.onNodeWithText("The Waves").assertIsDisplayed()
             ui.onNodeWithText("18°C").assertIsDisplayed()
@@ -409,6 +426,12 @@ class BoardInteractionTest {
             for (control in listOf("Previous track", "Play", "Next track")) {
                 ui.onNodeWithContentDescription(control).assertIsDisplayed()
                     .assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp)
+            }
+            if (layout.height >= 600.dp) {
+                val weatherBottom = ui.onNodeWithText("18°C").fetchSemanticsNode().boundsInRoot.bottom
+                val artTop = ui.onNodeWithContentDescription("Open music player").fetchSemanticsNode().boundsInRoot.top
+                val gap = with(ui.density) { (artTop - weatherBottom).toDp() }
+                assertTrue("$layout gap to album art: $gap", gap >= 28.dp)
             }
         }
     }
@@ -493,6 +516,32 @@ class BoardInteractionTest {
         ui.onNodeWithText("Updating…").assertIsDisplayed()
         ui.onNodeWithText("22°C").assertIsDisplayed()
         assertEquals(listOf(ForecastPeriod.Hourly, ForecastPeriod.Daily), requests)
+    }
+
+    @Test
+    fun `tablet forecast leaves room for the condition and chance on one line in both tabs`() {
+        val current = Weather.Current(null, Coordinates(48.85, 2.35), 2.0, 0, true)
+        val date = LocalDate.now()
+        host.get().setContent {
+            HomePulseTheme {
+                Box(Modifier.size(452.dp, 560.dp)) {
+                    ForecastContent(BoardSettings(clockMode = ClockMode.Twelve, fahrenheit = false), current) { _, period ->
+                        when (period) {
+                            ForecastPeriod.Hourly -> listOf(ForecastHour(date.atTime(12, 0), 71, 1.0, true, 10, cloudCover = 70))
+                            ForecastPeriod.Daily -> listOf(ForecastDay(date, 71, -2.0, 1.0, 10, cloudCover = 70))
+                        }
+                    }
+                }
+            }
+        }
+        fun assertSingleLine(condition: String) {
+            val middle = ui.onNodeWithText(condition).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val temp = ui.onNodeWithText("1°C").fetchSemanticsNode().boundsInRoot
+            assertEquals(temp.height, middle.height)
+        }
+        assertSingleLine("Partly cloudy - 10% snow")
+        ui.onNodeWithText("Daily").performClick()
+        assertSingleLine("Partly cloudy - 10% snow")
     }
 
     @Test

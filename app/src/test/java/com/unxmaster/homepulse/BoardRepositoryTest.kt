@@ -70,6 +70,8 @@ class BoardRepositoryTest {
             fahrenheit = !BoardSettings().fahrenheit,
             showWeather = false, locationExplained = true, showCalendar = false, calendarRequested = true,
             screenOnMode = ScreenOnMode.System, showMusic = true,
+            brightnessMode = BrightnessMode.Adaptive, minBrightness = 8, maxBrightness = 55,
+            sleepAction = SleepAction.DimOnly,
         )
         openBoard {
             addPhotos(expected.photos)

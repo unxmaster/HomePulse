@@ -22,6 +22,8 @@ enum class ClockMode {
 enum class Interval(val seconds: Int) { TenSeconds(10), ThirtySeconds(30), Minute(60), FiveMinutes(300) }
 enum class SlideOrder { Ordered, Random }
 enum class ScreenOnMode { Charging, System }
+enum class BrightnessMode { System, Adaptive }
+enum class SleepAction { Timeout, DimOnly }
 
 data class BoardSettings(
     val palette: Palette = Palette.Twilight,
@@ -44,24 +46,32 @@ data class BoardSettings(
     // Null follows all visible calendars, while an empty set explicitly selects none.
     val calendarIds: Set<String>? = null,
     val screenOnMode: ScreenOnMode = ScreenOnMode.Charging,
+    val brightnessMode: BrightnessMode = BrightnessMode.System,
+    val minBrightness: Int = 5,
+    val maxBrightness: Int = 40,
     val sleepEnabled: Boolean = true,
+    val sleepAction: SleepAction = SleepAction.Timeout,
     val sleepStart: LocalTime = LocalTime.of(23, 0),
     val sleepEnd: LocalTime = LocalTime.of(6, 0),
 ) {
     fun allowsScreenSaverCalendar(hasPermission: Boolean, deviceLocked: Boolean) =
         showCalendar && showScreenSaverCalendar && hasPermission && !deviceLocked
 
-    fun allowsAlwaysOn(charging: Boolean, now: LocalTime, screenSaver: Boolean): Boolean {
-        if (!charging || (!screenSaver && screenOnMode == ScreenOnMode.System)) return false
-        if (!sleepEnabled) return true
-        val asleep = if (sleepStart < sleepEnd) {
+    val dimDuringSleep get() = brightnessMode == BrightnessMode.Adaptive && sleepAction == SleepAction.DimOnly
+
+    fun inSleepHours(now: LocalTime): Boolean {
+        if (!sleepEnabled) return false
+        return if (sleepStart < sleepEnd) {
             now >= sleepStart && now < sleepEnd
         } else {
-            // Overnight, including an all-day pause when both times match.
+            // Overnight, including all day when both times match.
             now >= sleepStart || now < sleepEnd
         }
-        return !asleep
     }
+
+    fun allowsAlwaysOn(charging: Boolean, now: LocalTime, screenSaver: Boolean, canDim: Boolean = true) =
+        charging && (screenSaver || screenOnMode == ScreenOnMode.Charging) &&
+            (!inSleepHours(now) || (canDim && dimDuringSleep))
 }
 
 data class ClockText(val digits: String, val period: String?)

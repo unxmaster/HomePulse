@@ -443,7 +443,8 @@ private fun Clock(
                 }
             }
             if (music != null) {
-                MusicControls(music, Modifier.padding(horizontal = inset).padding(top = Dimens.gap))
+                val gap = if (showWeather) Dimens.weatherToMusic else Dimens.gap
+                MusicControls(music, Modifier.padding(horizontal = inset).padding(top = gap))
             }
         }
     }

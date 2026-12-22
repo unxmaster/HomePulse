@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -103,7 +104,11 @@ class BoardRepository(
     private val calendarRequested = booleanPreferencesKey("calendar_requested")
     private val calendarIds = stringSetPreferencesKey("calendar_ids")
     private val screenOnMode = stringPreferencesKey("screen_on_mode")
+    private val brightnessMode = stringPreferencesKey("brightness_mode")
+    private val minBrightness = intPreferencesKey("min_brightness")
+    private val maxBrightness = intPreferencesKey("max_brightness")
     private val sleepEnabled = booleanPreferencesKey("sleep_enabled")
+    private val sleepAction = stringPreferencesKey("sleep_action")
     private val sleepStart = stringPreferencesKey("sleep_start")
     private val sleepEnd = stringPreferencesKey("sleep_end")
 
@@ -115,6 +120,9 @@ class BoardRepository(
 
     private fun Preferences.read(): BoardSettings {
         val defaults = BoardSettings()
+        val minimum = this[minBrightness] ?: defaults.minBrightness
+        val maximum = this[maxBrightness] ?: defaults.maxBrightness
+        if (minimum !in 1..100 || maximum !in minimum..100) throw IOException("Invalid brightness range")
         return BoardSettings(
             palette = this[palette]?.let(Palette::valueOf) ?: defaults.palette,
             position = this[position]?.let(Position::valueOf) ?: defaults.position,
@@ -144,7 +152,11 @@ class BoardRepository(
                 null, "Always" -> defaults.screenOnMode
                 else -> ScreenOnMode.valueOf(mode)
             },
+            brightnessMode = this[brightnessMode]?.let(BrightnessMode::valueOf) ?: defaults.brightnessMode,
+            minBrightness = minimum,
+            maxBrightness = maximum,
             sleepEnabled = this[sleepEnabled] ?: defaults.sleepEnabled,
+            sleepAction = this[sleepAction]?.let(SleepAction::valueOf) ?: defaults.sleepAction,
             sleepStart = time(sleepStart, defaults.sleepStart),
             sleepEnd = time(sleepEnd, defaults.sleepEnd),
         )
@@ -171,7 +183,11 @@ class BoardRepository(
             prefs[showScreenSaverCalendar] = next.showScreenSaverCalendar
             prefs[calendarRequested] = next.calendarRequested
             prefs[screenOnMode] = next.screenOnMode.name
+            prefs[brightnessMode] = next.brightnessMode.name
+            prefs[minBrightness] = next.minBrightness
+            prefs[maxBrightness] = next.maxBrightness
             prefs[sleepEnabled] = next.sleepEnabled
+            prefs[sleepAction] = next.sleepAction.name
             prefs[sleepStart] = next.sleepStart.toString()
             prefs[sleepEnd] = next.sleepEnd.toString()
             if (next.calendarIds == null) prefs.remove(calendarIds) else prefs[calendarIds] = next.calendarIds

@@ -5,10 +5,13 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
@@ -45,6 +49,10 @@ internal fun MusicControls(track: NowPlaying, modifier: Modifier = Modifier) {
             val stacked = maxWidth < Dimens.musicInlineWidth && maxHeight >= Dimens.touch * 4
             Row(Modifier.padding(Dimens.small), verticalAlignment = Alignment.CenterVertically) {
                 val context = LocalContext.current
+                val openLabel = stringResource(R.string.open_music_player)
+                val openPlayer = Modifier.clickable(role = Role.Button, onClickLabel = openLabel) {
+                    context.openMusicPlayer(track)
+                }
                 val artwork = track.artwork ?: track.artworkUri
                 val cover = remember(context, artwork) {
                     ImageRequest.Builder(context).data(artwork)
@@ -52,21 +60,26 @@ internal fun MusicControls(track: NowPlaying, modifier: Modifier = Modifier) {
                 }
                 val note = painterResource(R.drawable.ic_music)
                 AsyncImage(
-                    model = cover, contentDescription = if (artwork != null) stringResource(R.string.album_art) else null,
+                    model = cover, contentDescription = if (artwork != null) stringResource(R.string.album_art) else openLabel,
                     modifier = Modifier.size(if (stacked) Dimens.photoThumbnail else Dimens.touch)
-                        .clip(MaterialTheme.shapes.medium).background(colors.surfaceVariant),
+                        .clip(MaterialTheme.shapes.medium).background(colors.surfaceVariant).then(openPlayer),
                     contentScale = ContentScale.Crop, fallback = note, error = note,
                 )
                 Column(Modifier.weight(1f).padding(horizontal = Dimens.small)) {
-                    Text(
-                        track.title ?: stringResource(R.string.now_playing), style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurface,
-                    )
-                    track.artist?.let {
+                    Column(
+                        openPlayer.fillMaxWidth().heightIn(min = Dimens.touch),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
                         Text(
-                            it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            track.title ?: stringResource(R.string.now_playing), style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurface,
                         )
+                        track.artist?.let {
+                            Text(
+                                it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     if (stacked) TransportButtons(track)
                 }

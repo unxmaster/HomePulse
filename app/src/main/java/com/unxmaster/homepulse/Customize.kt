@@ -1,6 +1,8 @@
 package com.unxmaster.homepulse
 
 import android.app.TimePickerDialog
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -35,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onFirstVisible
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -70,6 +74,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.math.roundToInt
 import com.unxmaster.homepulse.BoardSize as Dimens
 
 @Composable
@@ -180,6 +185,23 @@ private fun CustomizePanel(
                         ),
                     )
                 }
+                PhotoChoices(settings.photos, onPick, onRemove, onClear)
+                if (settings.photos.size > 1) {
+                    Options(R.string.slide_order, SlideOrder.entries, settings.slideOrder, { value ->
+                        onChange { it.copy(slideOrder = value) }
+                    }) { order ->
+                        OptionLabel(stringResource(if (order == SlideOrder.Ordered) R.string.ordered else R.string.random))
+                    }
+                    Options(R.string.slide_interval, Interval.entries, settings.interval, { value ->
+                        onChange { it.copy(interval = value) }
+                    }) { interval ->
+                        OptionLabel(
+                            if (interval.seconds < 60) stringResource(R.string.seconds, interval.seconds)
+                            else stringResource(R.string.minutes, interval.seconds / 60),
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Options(R.string.clock_format, ClockMode.entries, settings.clockMode, { value ->
                     onChange { it.copy(clockMode = value) }
                 }) { mode ->
@@ -193,76 +215,10 @@ private fun CustomizePanel(
                         ),
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                    Options(R.string.keep_board_on, ScreenOnMode.entries, settings.screenOnMode, { value ->
-                        onChange { it.copy(screenOnMode = value) }
-                    }) { mode ->
-                        OptionLabel(
-                            stringResource(
-                                when (mode) {
-                                    ScreenOnMode.Charging -> R.string.charging_only
-                                    ScreenOnMode.System -> R.string.system_timeout
-                                },
-                            ),
-                        )
-                    }
-                    Text(
-                        stringResource(
-                            when (settings.screenOnMode) {
-                                ScreenOnMode.Charging -> R.string.charging_only_hint
-                                ScreenOnMode.System -> R.string.system_timeout_hint
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Toggle(R.string.sleep_mode, settings.sleepEnabled) { enabled ->
-                        onChange { it.copy(sleepEnabled = enabled) }
-                    }
-                    if (settings.sleepEnabled) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
-                            SleepTime(R.string.sleep_start, settings.sleepStart, settings.clockMode) { time ->
-                                onChange { it.copy(sleepStart = time) }
-                            }
-                            SleepTime(R.string.sleep_end, settings.sleepEnd, settings.clockMode) { time ->
-                                onChange { it.copy(sleepEnd = time) }
-                            }
-                        }
-                        Text(
-                            stringResource(
-                                if (settings.sleepStart == settings.sleepEnd) R.string.sleep_all_day
-                                else R.string.sleep_hint,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(onScreenSaver) { Text(stringResource(R.string.screen_saver_setup)) }
-                }
                 Column {
                     Toggle(R.string.show_date, settings.showDate) { show -> onChange { it.copy(showDate = show) } }
-                    Toggle(R.string.show_memo, settings.showMemo) { show -> onChange { it.copy(showMemo = show) } }
-                    Toggle(R.string.show_music, settings.showMusic) { show -> onChange { it.copy(showMusic = show) } }
-                    if (settings.showMusic) {
-                        Text(
-                            stringResource(if (notificationAccess) R.string.music_ready else R.string.music_access_hint),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onNotificationAccess) {
-                            Text(stringResource(if (notificationAccess) R.string.clock_manage_access else R.string.music_access))
-                        }
-                    }
                     Toggle(R.string.show_calendar, settings.showCalendar) { show ->
                         onChange { it.copy(showCalendar = show, calendarRequested = false) }
-                    }
-                    if (settings.showCalendar) {
-                        Toggle(R.string.screen_saver_calendar, settings.showScreenSaverCalendar) { show ->
-                            onChange { it.copy(showScreenSaverCalendar = show) }
-                        }
-                        Text(
-                            stringResource(R.string.screen_saver_calendar_hint),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
                 if (settings.showCalendar) {
@@ -281,25 +237,16 @@ private fun CustomizePanel(
                         )
                     }
                     CalendarChoices(agenda, settings.calendarIds, onChange)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                PhotoChoices(settings.photos, onPick, onRemove, onClear)
-                if (settings.photos.size > 1) {
-                    Options(R.string.slide_order, SlideOrder.entries, settings.slideOrder, { value ->
-                        onChange { it.copy(slideOrder = value) }
-                    }) { order ->
-                        OptionLabel(stringResource(if (order == SlideOrder.Ordered) R.string.ordered else R.string.random))
-                    }
-                    Options(R.string.slide_interval, Interval.entries, settings.interval, { value ->
-                        onChange { it.copy(interval = value) }
-                    }) { interval ->
-                        OptionLabel(
-                            if (interval.seconds < 60) stringResource(R.string.seconds, interval.seconds)
-                            else stringResource(R.string.minutes, interval.seconds / 60),
+                    Column {
+                        Toggle(R.string.screen_saver_calendar, settings.showScreenSaverCalendar) { show ->
+                            onChange { it.copy(showScreenSaverCalendar = show) }
+                        }
+                        Text(
+                            stringResource(R.string.screen_saver_calendar_hint),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
                     Toggle(R.string.show_weather, settings.showWeather) { show -> onChange { it.copy(showWeather = show) } }
                     if (settings.showWeather) {
@@ -326,9 +273,132 @@ private fun CustomizePanel(
                     }
                     WeatherCredits()
                 }
+                Column {
+                    Toggle(R.string.show_memo, settings.showMemo) { show -> onChange { it.copy(showMemo = show) } }
+                    Toggle(R.string.show_music, settings.showMusic) { show -> onChange { it.copy(showMusic = show) } }
+                    if (settings.showMusic) {
+                        Text(
+                            stringResource(if (notificationAccess) R.string.music_ready else R.string.music_access_hint),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onNotificationAccess) {
+                            Text(stringResource(if (notificationAccess) R.string.clock_manage_access else R.string.music_access))
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                    val context = LocalContext.current
+                    val hasLightSensor = LocalInspectionMode.current || remember(context) {
+                        context.getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_LIGHT) != null
+                    }
+                    val adaptive = settings.brightnessMode == BrightnessMode.Adaptive && hasLightSensor
+                    Options(R.string.display_brightness, BrightnessMode.entries, settings.brightnessMode, { mode ->
+                        onChange { it.copy(brightnessMode = mode) }
+                    }) { mode ->
+                        OptionLabel(stringResource(
+                            if (mode == BrightnessMode.System) R.string.follow_system else R.string.homepulse_adaptive,
+                        ))
+                    }
+                    if (adaptive) {
+                        BrightnessLimits(settings, onChange)
+                    } else if (!hasLightSensor) {
+                        Text(
+                            stringResource(R.string.light_sensor_missing),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Options(R.string.keep_board_on, ScreenOnMode.entries, settings.screenOnMode, { value ->
+                        onChange { it.copy(screenOnMode = value) }
+                    }) { mode ->
+                        OptionLabel(
+                            stringResource(
+                                when (mode) {
+                                    ScreenOnMode.Charging -> R.string.charging_only
+                                    ScreenOnMode.System -> R.string.system_timeout
+                                },
+                            ),
+                        )
+                    }
+                    Text(
+                        stringResource(
+                            when (settings.screenOnMode) {
+                                ScreenOnMode.Charging -> R.string.charging_only_hint
+                                ScreenOnMode.System -> R.string.system_timeout_hint
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Toggle(R.string.sleep_mode, settings.sleepEnabled) { enabled ->
+                        onChange { it.copy(sleepEnabled = enabled) }
+                    }
+                    if (settings.sleepEnabled) {
+                        if (adaptive) {
+                            Options(R.string.during_sleep, SleepAction.entries, settings.sleepAction, { action ->
+                                onChange { it.copy(sleepAction = action) }
+                            }) { action ->
+                                OptionLabel(stringResource(
+                                    if (action == SleepAction.DimOnly) R.string.dim_only else R.string.allow_screen_timeout,
+                                ))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                            SleepTime(R.string.sleep_start, settings.sleepStart, settings.clockMode) { time ->
+                                onChange { it.copy(sleepStart = time) }
+                            }
+                            SleepTime(R.string.sleep_end, settings.sleepEnd, settings.clockMode) { time ->
+                                onChange { it.copy(sleepEnd = time) }
+                            }
+                        }
+                        val allDay = settings.sleepStart == settings.sleepEnd
+                        Text(
+                            if (adaptive && settings.dimDuringSleep) {
+                                stringResource(
+                                    if (allDay) R.string.dim_all_day else R.string.dim_hint, settings.minBrightness,
+                                )
+                            } else stringResource(if (allDay) R.string.sleep_all_day else R.string.sleep_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onScreenSaver) { Text(stringResource(R.string.screen_saver_setup)) }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun BrightnessLimits(settings: BoardSettings, onChange: ((BoardSettings) -> BoardSettings) -> Unit) {
+    var range by remember(settings.minBrightness, settings.maxBrightness) {
+        mutableStateOf(settings.minBrightness.toFloat()..settings.maxBrightness.toFloat())
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+        Text(
+            stringResource(R.string.dark_room, range.start.roundToInt()),
+            Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+        )
+        Text(
+            stringResource(R.string.bright_room, range.endInclusive.roundToInt()),
+            Modifier.weight(1f), textAlign = TextAlign.End, style = MaterialTheme.typography.labelLarge,
+        )
+    }
+    RangeSlider(
+        value = range,
+        onValueChange = { range = it },
+        valueRange = 1f..100f,
+        onValueChangeFinished = {
+            val minimum = range.start.roundToInt()
+            val maximum = range.endInclusive.roundToInt()
+            onChange { it.copy(minBrightness = minimum, maxBrightness = maximum) }
+        },
+    )
+    Text(
+        stringResource(R.string.adaptive_hint),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -582,7 +652,10 @@ private fun Toggle(@StringRes label: Int, checked: Boolean, onChange: (Boolean) 
 @Preview(name = "Narrow settings", widthDp = 328, heightDp = 740)
 @Composable
 fun CustomizePreview() {
-    val settings = BoardSettings(city = City("Paris, FR", 48.85, 2.35), calendarIds = setOf("1", "3"))
+    val settings = BoardSettings(
+        city = City("Paris, FR", 48.85, 2.35), calendarIds = setOf("1", "3"),
+        brightnessMode = BrightnessMode.Adaptive, sleepAction = SleepAction.DimOnly,
+    )
     val agenda = Agenda.Upcoming(
         emptyList(), ZoneId.systemDefault(),
         listOf(

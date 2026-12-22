@@ -170,9 +170,10 @@ private fun Board(
                             )
                         }
                     } else {
-                        val width = (maxWidth - Dimens.large) / 2
+                        val columnGap = maxOf(edge, Dimens.generous)
+                        val width = (maxWidth - columnGap) / 2
                         Box(
-                            Modifier.fillMaxSize().absolutePadding(right = width + Dimens.large),
+                            Modifier.fillMaxSize().absolutePadding(right = width + columnGap),
                             contentAlignment = alignment,
                         ) { clock() }
                         AgendaPanel(

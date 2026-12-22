@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
 private enum class Editor { Customize, Memo, Timer }
 private enum class LocationPrompt { Explain, Denied }
 
-private fun Context.hasCalendarAccess() =
+internal fun Context.hasCalendarAccess() =
     ContextCompat.checkSelfPermission(this, READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
 private fun Context.tryLaunch(intent: Intent): Boolean = try {

@@ -177,7 +177,7 @@ internal fun EventDialog(event: CalendarEvent, zone: ZoneId, mode: ClockMode, on
 }
 
 @Composable
-private fun EventDetails(event: CalendarEvent, zone: ZoneId, mode: ClockMode, system24Hour: Boolean) {
+internal fun EventDetails(event: CalendarEvent, zone: ZoneId, mode: ClockMode, system24Hour: Boolean) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {

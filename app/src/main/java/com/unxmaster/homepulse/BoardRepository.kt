@@ -95,6 +95,7 @@ class BoardRepository(
     private val showWeather = booleanPreferencesKey("show_weather")
     private val locationExplained = booleanPreferencesKey("location_explained")
     private val showCalendar = booleanPreferencesKey("show_calendar")
+    private val showScreenSaverCalendar = booleanPreferencesKey("show_screen_saver_calendar")
     private val calendarRequested = booleanPreferencesKey("calendar_requested")
     private val calendarIds = stringSetPreferencesKey("calendar_ids")
     private val screenOnMode = stringPreferencesKey("screen_on_mode")
@@ -130,6 +131,7 @@ class BoardRepository(
             showWeather = this[showWeather] ?: defaults.showWeather,
             locationExplained = this[locationExplained] ?: defaults.locationExplained,
             showCalendar = this[showCalendar] ?: defaults.showCalendar,
+            showScreenSaverCalendar = this[showScreenSaverCalendar] ?: defaults.showScreenSaverCalendar,
             calendarRequested = this[calendarRequested] ?: defaults.calendarRequested,
             calendarIds = this[calendarIds],
             screenOnMode = when (val mode = this[screenOnMode]) {
@@ -158,6 +160,7 @@ class BoardRepository(
             prefs[showWeather] = next.showWeather
             prefs[locationExplained] = next.locationExplained
             prefs[showCalendar] = next.showCalendar
+            prefs[showScreenSaverCalendar] = next.showScreenSaverCalendar
             prefs[calendarRequested] = next.calendarRequested
             prefs[screenOnMode] = next.screenOnMode.name
             prefs[sleepEnabled] = next.sleepEnabled

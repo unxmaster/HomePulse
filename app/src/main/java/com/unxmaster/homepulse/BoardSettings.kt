@@ -35,6 +35,7 @@ data class BoardSettings(
     val showWeather: Boolean = true,
     val locationExplained: Boolean = false,
     val showCalendar: Boolean = true,
+    val showScreenSaverCalendar: Boolean = false,
     val calendarRequested: Boolean = false,
     // Null follows all visible calendars, while an empty set explicitly selects none.
     val calendarIds: Set<String>? = null,
@@ -43,6 +44,9 @@ data class BoardSettings(
     val sleepStart: LocalTime = LocalTime.of(23, 0),
     val sleepEnd: LocalTime = LocalTime.of(6, 0),
 ) {
+    fun allowsScreenSaverCalendar(hasPermission: Boolean, deviceLocked: Boolean) =
+        showCalendar && showScreenSaverCalendar && hasPermission && !deviceLocked
+
     fun allowsAlwaysOn(charging: Boolean, now: LocalTime, screenSaver: Boolean): Boolean {
         if (!charging || (!screenSaver && screenOnMode == ScreenOnMode.System)) return false
         if (!sleepEnabled) return true

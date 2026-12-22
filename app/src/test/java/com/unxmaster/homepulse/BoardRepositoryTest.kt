@@ -106,11 +106,13 @@ class BoardRepositoryTest {
     fun `reopening distinguishes all calendars from an explicit selection and none`() = runTest {
         openBoard {
             assertNull(settings.first().calendarIds)
-            update { it.copy(position = Position.Center, calendarIds = setOf("3", "7")) }
+            assertFalse(settings.first().showScreenSaverCalendar)
+            update { it.copy(position = Position.Center, calendarIds = setOf("3", "7"), showScreenSaverCalendar = true) }
             update { it.copy(showCalendar = false) }
         }
         openBoard {
             assertEquals(setOf("3", "7"), settings.first().calendarIds)
+            assertTrue(settings.first().showScreenSaverCalendar)
             assertEquals(Position.Center, settings.first().position)
             update { it.copy(showCalendar = true, calendarIds = emptySet()) }
         }

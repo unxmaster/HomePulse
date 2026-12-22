@@ -212,6 +212,15 @@ private fun CustomizePanel(
                     Toggle(R.string.show_calendar, settings.showCalendar) { show ->
                         onChange { it.copy(showCalendar = show, calendarRequested = false) }
                     }
+                    if (settings.showCalendar) {
+                        Toggle(R.string.screen_saver_calendar, settings.showScreenSaverCalendar) { show ->
+                            onChange { it.copy(showScreenSaverCalendar = show) }
+                        }
+                        Text(
+                            stringResource(R.string.screen_saver_calendar_hint),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (settings.showCalendar) {
                     val layouts = listOf(Position.Left, Position.Right, Position.Center)

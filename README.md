@@ -22,7 +22,7 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 - Tap **Add memo** or the full-width note at the bottom of the board to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
 - With **Show upcoming events** enabled, choose **Clock and events layout** in Customize. In landscape, put the clock on either side with events opposite, or center both with events below the clock. In portrait, events stay below the clock and weather.
 - Allow Android’s calendar permission to see ongoing and upcoming events for today and the next six days. **Customize → Calendars** lets you choose one or more visible device calendars. All are included by default. HomePulse saves only the selected calendar IDs, not their contents. The board shows titles, dates and times. Tap an event to see its full details in larger text, including the calendar name, location and notes when available.
-- Timed events follow the device time zone and board clock format; all-day events retain their calendar dates. Turn off **Customize → Show upcoming events** to hide the agenda and stop reads. If you declined access, enable Calendar in **Android Settings → Apps → HomePulse → Permissions**. HomePulse never writes, saves or sends calendar entries or shows them on the screen saver.
+- Timed events follow the device time zone and board clock format; all-day events retain their calendar dates. Turn off **Customize → Show upcoming events** to hide the agenda and stop reads. If you declined access, enable Calendar in **Android Settings → Apps → HomePulse → Permissions**. HomePulse never writes, saves or sends calendar entries.
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
 - Swipe from the edge to reveal Android's system bars.
 
@@ -52,7 +52,12 @@ Current, daily and hourly requests use [Open-Meteo](https://open-meteo.com/) wit
 
 ## Optional screen saver
 
-Tap **Customize → Set up screen saver**. In Android Settings, enable the screen saver, select **HomePulse** and choose when to start it. While charging outside sleep hours, go to the Home screen or choose **System timeout** in HomePulse, then let the display time out naturally. Pressing the power button locks the device instead. Tap the screen to dismiss the saver.
+Tap **Customize → Set up screen saver**. In Android Settings, enable the screen saver, select **HomePulse** and choose when to start it. While charging outside sleep hours, go to the Home screen or choose **System timeout** in HomePulse, then let the display time out naturally. Pressing the power button locks the device instead.
+
+Taps stay in the screen saver. Tap the **weather** to see the forecast. Close a panel with **Done**, **Cancel**, a tap outside it or **Back**. Use **×** at the top right or **Back** on the board to exit.
+
+- **Events** are off in the saver by default. Enable **Customize → Show upcoming events → Show events in screen saver** and grant Calendar access in the app. While the device is unlocked, anyone nearby can scroll the selected calendars and tap an event to read its location and notes. HomePulse hides the agenda and closes details when it detects a lock.
+- Tap the **clock** to start a screen-saver timer. The countdown stays visible on the board and plays the device alarm sound when it finishes, subject to sound settings. Tap the countdown and choose **Clear timer** to cancel. **Leaving the saver, unplugging or entering sleep hours ends this timer.** For an alert that continues afterward, start a Clock timer from the regular app instead.
 
 The screen saver shows the same photos and visible memo without editing controls, so choose content suitable for anyone nearby. It uses the saved city or, when permitted, an Android location fix no more than 30 minutes old. It never prompts or requests a new fix and hides unavailable weather. HomePulse never launches itself on power connection or dismisses the lock screen.
 

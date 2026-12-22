@@ -17,6 +17,17 @@ import java.util.Locale
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoardSettingsTest {
     @Test
+    fun `screen saver requires a separate calendar opt-in and hides events on lock or loss of permission`() {
+        val settings = BoardSettings()
+        assertFalse(settings.allowsScreenSaverCalendar(hasPermission = true, deviceLocked = false))
+        val optedIn = settings.copy(showScreenSaverCalendar = true)
+        assertTrue(optedIn.allowsScreenSaverCalendar(hasPermission = true, deviceLocked = false))
+        assertFalse(optedIn.allowsScreenSaverCalendar(hasPermission = true, deviceLocked = true))
+        assertFalse(optedIn.allowsScreenSaverCalendar(hasPermission = false, deviceLocked = false))
+        assertFalse(optedIn.copy(showCalendar = false).allowsScreenSaverCalendar(true, false))
+    }
+
+    @Test
     fun `charging board and screen saver pause from 11 pm up to but not including 6 am`() {
         val settings = BoardSettings()
         for (saver in listOf(false, true)) {

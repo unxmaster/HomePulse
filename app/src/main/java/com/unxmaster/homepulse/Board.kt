@@ -69,20 +69,21 @@ import java.time.format.DateTimeFormatter
 import com.unxmaster.homepulse.BoardSize as Dimens
 
 data class BoardActions(
-    val customize: () -> Unit,
-    val editMemo: () -> Unit,
+    val customize: (() -> Unit)?,
+    val editMemo: (() -> Unit)?,
     val openWeather: () -> Unit,
     val openTimer: () -> Unit,
-    val openClockTimers: () -> Unit,
+    val openClockTimers: (() -> Unit)?,
     val clearTimer: () -> Unit,
     val openEvent: (CalendarEvent) -> Unit,
+    val exitScreenSaver: (() -> Unit)? = null,
 )
 
 @Composable
 fun LiveBoard(
     settings: BoardSettings,
     weather: Weather,
-    actions: BoardActions? = null,
+    actions: BoardActions,
     timer: BoardTimer? = null,
     agenda: Agenda? = null,
 ) {
@@ -99,7 +100,7 @@ private fun Board(
     now: LocalDateTime,
     system24Hour: Boolean,
     photo: String?,
-    actions: BoardActions?,
+    actions: BoardActions,
     weather: Weather = Weather.Loading,
     timer: BoardTimer? = null,
     agenda: Agenda? = null,
@@ -147,7 +148,7 @@ private fun Board(
                 Position.Right -> 1f
             }
             Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = vertical)) {
-                if (actions != null) Header(actions, timer, compact)
+                Header(actions, timer, compact)
                 val alignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f)
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = alignment) {
                     val clockSize = minOf(maxWidth * if (portrait) 0.345f else 0.197f, maxHeight * 0.61f)
@@ -155,7 +156,7 @@ private fun Board(
                     val clock: @Composable () -> Unit = {
                         Clock(settings, now, system24Hour, clockSize, inset, weather, actions)
                     }
-                    if (agenda == null || actions == null) {
+                    if (agenda == null) {
                         clock()
                     } else if (portrait || settings.position == Position.Center) {
                         val tight = maxHeight < Dimens.shortHeight
@@ -188,7 +189,7 @@ private fun Board(
                         )
                     }
                 }
-                if (unavailable && actions != null) {
+                if (unavailable && actions.exitScreenSaver == null) {
                     Text(
                         stringResource(R.string.photo_unavailable),
                         color = MaterialTheme.colorScheme.onSurface,
@@ -196,8 +197,8 @@ private fun Board(
                     )
                 }
                 if (settings.showMemo && settings.memo.isNotBlank()) {
-                    MemoCard(settings.memo, short, actions?.editMemo)
-                } else if (settings.showMemo && actions != null) {
+                    MemoCard(settings.memo, short, actions.editMemo)
+                } else if (settings.showMemo && actions.editMemo != null) {
                     BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo, Modifier.fillMaxWidth())
                 }
             }
@@ -226,7 +227,12 @@ private fun Header(actions: BoardActions, timer: BoardTimer?, compact: Boolean) 
             }
             Spacer(Modifier.width(Dimens.regular))
         }
-        BoardButton(R.drawable.ic_customize, stringResource(R.string.customize), actions.customize, iconOnly = true)
+        actions.customize?.let {
+            BoardButton(R.drawable.ic_customize, stringResource(R.string.customize), it, iconOnly = true)
+        }
+        actions.exitScreenSaver?.let {
+            BoardButton(R.drawable.ic_close, stringResource(R.string.exit_screen_saver), it, iconOnly = compact)
+        }
     }
 }
 
@@ -267,7 +273,7 @@ private fun Clock(
     clockSize: Dp,
     inset: Dp,
     weather: Weather,
-    actions: BoardActions?,
+    actions: BoardActions,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val time = now.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
@@ -286,8 +292,8 @@ private fun Clock(
         }.value.coerceAtLeast(Dimens.clockMin.value).sp
         val white = MaterialTheme.colorScheme.onSurface
         val shadow = boardTextShadow()
-        val showWeather = settings.showWeather && (actions != null || weather is Weather.Current)
-        val timerAction = if (actions == null) Modifier else Modifier.clickable(
+        val showWeather = settings.showWeather && (actions.exitScreenSaver == null || weather is Weather.Current)
+        val timerAction = Modifier.clickable(
             role = Role.Button, onClickLabel = stringResource(R.string.set_timer), onClick = actions.openTimer,
         )
         val compactWeather = maxWidth < Dimens.compactWidth || maxHeight < Dimens.shortHeight
@@ -330,7 +336,7 @@ private fun Clock(
                 dateLine()
             } else {
                 Box(Modifier.padding(horizontal = inset).padding(top = Dimens.small)) {
-                    WeatherReadout(settings.city, settings.fahrenheit, weather, actions?.openWeather, compactWeather, shadow)
+                    WeatherReadout(settings.city, settings.fahrenheit, weather, actions.openWeather, compactWeather, shadow)
                 }
             }
         }
@@ -393,7 +399,7 @@ fun EventsLeftPreview() = AgendaBoardPreview(Position.Right)
 fun CenteredAgendaPreview() = AgendaBoardPreview(Position.Center)
 
 @Composable
-private fun AgendaBoardPreview(position: Position) {
+private fun AgendaBoardPreview(position: Position, actions: BoardActions = previewActions) {
     val zone = ZoneId.of("America/Los_Angeles")
     val events = listOf(
         CalendarEvent(
@@ -414,7 +420,7 @@ private fun AgendaBoardPreview(position: Position) {
     HomePulseTheme {
         Board(
             BoardSettings(position = position, memo = "Pack the camera for tomorrow", fahrenheit = false),
-            LocalDateTime.of(2026, 12, 21, 18, 40), false, null, previewActions,
+            LocalDateTime.of(2026, 12, 21, 18, 40), false, null, actions,
             Weather.Current(null, Coordinates(34.05, -118.24), 17.8, 0, false),
             agenda = Agenda.Upcoming(events, zone),
         )
@@ -465,13 +471,8 @@ fun PhonePreview() {
 }
 
 @Preview(name = "Screen saver", widthDp = 1024, heightDp = 600)
+@Preview(name = "Phone screen saver", widthDp = 360, heightDp = 800)
 @Composable
 fun ScreenSaverPreview() {
-    val settings = BoardSettings(palette = Palette.Ember, position = Position.Right, fahrenheit = false)
-    HomePulseTheme(settings.palette) {
-        Board(
-            settings, LocalDateTime.of(2026, 9, 21, 21, 8), true, null, null,
-            Weather.Current(null, Coordinates(51.5, -0.12), 17.8, 0, false),
-        )
-    }
+    AgendaBoardPreview(Position.Right, remember { ScreenSaverSession({}, { true }) }.actions)
 }

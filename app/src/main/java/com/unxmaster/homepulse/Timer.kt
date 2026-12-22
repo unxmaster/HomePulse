@@ -78,11 +78,11 @@ fun TimerDialog(
 }
 
 @Composable
-private fun TimerPanel(
+internal fun TimerPanel(
     timer: BoardTimer?,
     clockAccess: Boolean,
     synced: Boolean,
-    onClockAccess: () -> Unit,
+    onClockAccess: (() -> Unit)?,
     onStart: (Int) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
@@ -120,24 +120,31 @@ private fun TimerPanel(
                 }
                 if (duration == null && hours.currentPage == 24) {
                     Text(stringResource(R.string.timer_range), color = MaterialTheme.colorScheme.error)
+                } else if (onClockAccess == null) {
+                    Text(
+                        stringResource(R.string.screen_saver_timer_hint),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
                     Text(
                         stringResource(if (sentToClock) R.string.clock_timer_running else R.string.clock_timer_hint),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                val status = when {
-                    !clockAccess -> R.string.clock_sync_explain
-                    synced -> R.string.clock_synced
-                    sentToClock -> R.string.clock_not_synced
-                    else -> R.string.clock_sync_ready
-                }
-                Text(
-                    stringResource(status), style = MaterialTheme.typography.bodyMedium,
-                    color = if (synced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClockAccess) {
-                    Text(stringResource(if (clockAccess) R.string.clock_manage_access else R.string.clock_sync_setup))
+                if (onClockAccess != null) {
+                    val status = when {
+                        !clockAccess -> R.string.clock_sync_explain
+                        synced -> R.string.clock_synced
+                        sentToClock -> R.string.clock_not_synced
+                        else -> R.string.clock_sync_ready
+                    }
+                    Text(
+                        stringResource(status), style = MaterialTheme.typography.bodyMedium,
+                        color = if (synced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClockAccess) {
+                        Text(stringResource(if (clockAccess) R.string.clock_manage_access else R.string.clock_sync_setup))
+                    }
                 }
             }
             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
@@ -216,7 +223,7 @@ fun TimerReadout(timer: BoardTimer, compact: Boolean, actions: BoardActions) = k
     val type = MaterialTheme.typography
     val (action, onTap) = when {
         finished -> R.string.dismiss_timer to actions.clearTimer
-        timer.sentToClock -> R.string.open_clock_timers to actions.openClockTimers
+        timer.sentToClock && actions.openClockTimers != null -> R.string.open_clock_timers to actions.openClockTimers
         else -> R.string.set_timer to actions.openTimer
     }
     Surface(
@@ -262,6 +269,12 @@ fun TimerReadout(timer: BoardTimer, compact: Boolean, actions: BoardActions) = k
 @Composable
 fun TimerSetupPreview() {
     HomePulseTheme { TimerPanel(null, false, false, {}, {}, {}, {}) }
+}
+
+@Preview(name = "Screen saver timer", widthDp = 328)
+@Composable
+fun ScreenSaverTimerPreview() {
+    HomePulseTheme { TimerPanel(null, false, false, null, {}, {}, {}) }
 }
 
 @Preview(name = "Clock timer", widthDp = 320)

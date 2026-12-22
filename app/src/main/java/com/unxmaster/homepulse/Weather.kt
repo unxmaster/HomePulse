@@ -157,6 +157,20 @@ fun ForecastDialog(
     load: suspend (Coordinates, ForecastPeriod) -> List<ForecastEntry>,
     onDismiss: () -> Unit,
 ) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(settings.city?.label ?: stringResource(R.string.current_location)) },
+        text = { ForecastContent(settings, weather, load) },
+        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.done)) } },
+    )
+}
+
+@Composable
+internal fun ForecastContent(
+    settings: BoardSettings,
+    weather: Weather,
+    load: suspend (Coordinates, ForecastPeriod) -> List<ForecastEntry>,
+) {
     val current = (weather as? Weather.Current)?.takeIf { it.city == settings.city }
     val (period, selectPeriod) = rememberSaveable { mutableStateOf(ForecastPeriod.Daily) }
     val forecasts = remember(current?.coordinates) { mutableStateMapOf<ForecastPeriod, List<ForecastEntry>>() }
@@ -169,21 +183,14 @@ fun ForecastDialog(
             failed = true
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(settings.city?.label ?: stringResource(R.string.current_location)) },
-        text = {
-            if (current != null) {
-                ForecastPanel(
-                    current, settings, period, forecasts[period], failed,
-                    onSelect = selectPeriod, onRetry = { failed = false },
-                )
-            } else {
-                Text(stringResource(if (weather == Weather.Loading) R.string.weather_loading else R.string.weather_unavailable))
-            }
-        },
-        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.done)) } },
-    )
+    if (current != null) {
+        ForecastPanel(
+            current, settings, period, forecasts[period], failed,
+            onSelect = selectPeriod, onRetry = { failed = false },
+        )
+    } else {
+        Text(stringResource(if (weather == Weather.Loading) R.string.weather_loading else R.string.weather_unavailable))
+    }
 }
 
 @Composable

@@ -17,6 +17,10 @@
     <string name="sleep_hint">During sleep hours, the screen saver stops and the board uses the normal screen timeout.</string>
     <string name="sleep_all_day">Matching times pause always-on and the screen saver all day.</string>
     <string name="screen_saver_setup">Set up screen saver</string>
+    <string name="exit_screen_saver">Exit screen saver</string>
+    <string name="screen_saver_calendar">Show events in screen saver</string>
+    <string name="screen_saver_calendar_hint">Anyone nearby can see event details while the device is unlocked.</string>
+    <string name="screen_saver_timer_hint">This timer only runs while the screen saver is open. For an alert after you leave, set a timer in the HomePulse app.</string>
     <string name="screen_saver_display_settings">Look for Screen saver in Display settings and select HomePulse.</string>
     <string name="screen_saver_unavailable">Couldn’t open screen saver settings. Search Android Settings for Screen saver.</string>
     <string name="set_timer">Set timer</string>

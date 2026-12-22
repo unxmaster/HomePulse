@@ -6,6 +6,16 @@
     <string name="lagoon">Lagoon</string>
     <string name="ember">Ember</string>
     <string name="clock_format">Clock format</string>
+    <string name="set_timer">Set timer</string>
+    <string name="timer_hours">Hours</string>
+    <string name="timer_minutes">Minutes</string>
+    <string name="timer_seconds">Seconds</string>
+    <string name="timer_placeholder">%1$02d</string>
+    <string name="timer_range">Minutes and seconds must be between 0 and 59.</string>
+    <string name="start_timer">Start</string>
+    <string name="clear_timer">Clear timer</string>
+    <string name="timer_finished">Time’s up</string>
+    <string name="dismiss_timer">Dismiss timer</string>
     <string name="system">System</string>
     <string name="twelve_hour">12 hour</string>
     <string name="twenty_four_hour">24 hour</string>

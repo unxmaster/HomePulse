@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -29,6 +30,35 @@ class BoardSettingsTest {
         val midnight = LocalDateTime.of(2027, 1, 1, 0, 0)
         val ticks = minuteTicks { start.plusNanos(currentTime * 1_000_000) }.take(3).toList()
         assertEquals(listOf(start, midnight, midnight.plusMinutes(1)), ticks)
+    }
+
+    @Test
+    fun `timer accepts partial durations but not empty zero or out of range input`() {
+        assertEquals(5, timerSeconds("", "", "05"))
+        assertEquals(3723, timerSeconds("1", "02", "3"))
+        assertNull(timerSeconds("", "", ""))
+        assertNull(timerSeconds("00", "00", "00"))
+        assertNull(timerSeconds("100", "0", "0"))
+        assertNull(timerSeconds("", "60", "0"))
+        assertNull(timerSeconds("1", "", "60"))
+        assertNull(timerSeconds("", "bad", "5"))
+    }
+
+    @Test
+    fun `timer skips elapsed seconds after resuming and finishes on the original deadline`() = runTest {
+        val timer = BoardTimer(durationSeconds = 10, startedAtMillis = 500)
+        assertEquals(10, timer.remainingSeconds(1499))
+        assertEquals(listOf(3, 2, 1, 0), timer.ticks { 8250 + currentTime }.toList())
+        assertEquals(2250L, currentTime)
+        assertEquals(listOf(0), timer.ticks { 15_000L }.toList())
+    }
+
+    @Test
+    fun `timer shows hours only when needed and pads minutes and seconds`() {
+        assertEquals("01:02:03", timerText(3723, Locale.US))
+        assertEquals("01:00:00", timerText(3600, Locale.US))
+        assertEquals("59:59", timerText(3599, Locale.US))
+        assertEquals("00:05", timerText(5, Locale.US))
     }
 
     @Test

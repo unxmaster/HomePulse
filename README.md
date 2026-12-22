@@ -17,6 +17,7 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 ## Use the board
 
 - Tap the **sliders icon** at the top right to customize the scene, clock position, time format, date and memo visibility. Changes save automatically.
+- Tap the **clock** to enter hours, minutes and seconds, then tap **Start**. The countdown appears at the top of the board. Tap the clock or countdown to replace or clear it. Tap **Time’s up** to dismiss it. This is a visual timer for the current board session, not a background alarm.
 - Tap **Add memo** or an existing note to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
 

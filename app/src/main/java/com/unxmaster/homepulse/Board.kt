@@ -1,11 +1,13 @@
 package com.unxmaster.homepulse
 
+import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,15 +65,26 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import com.unxmaster.homepulse.BoardSize as Dimens
 
-data class BoardActions(val customize: () -> Unit, val editMemo: () -> Unit, val openWeather: () -> Unit)
+data class BoardActions(
+    val customize: () -> Unit,
+    val editMemo: () -> Unit,
+    val openWeather: () -> Unit,
+    val openTimer: () -> Unit,
+    val clearTimer: () -> Unit,
+)
 
 @Composable
-fun LiveBoard(settings: BoardSettings, weather: Weather, actions: BoardActions? = null) {
+fun LiveBoard(
+    settings: BoardSettings,
+    weather: Weather,
+    actions: BoardActions? = null,
+    timer: BoardTimer? = null,
+) {
     val now by remember { minuteTicks() }.collectAsStateWithLifecycle(LocalDateTime.now())
     val photo by remember(settings.photos, settings.interval) {
         slideshow(settings.photos, settings.interval)
     }.collectAsStateWithLifecycle(settings.photos.firstOrNull())
-    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions, weather)
+    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions, weather, timer)
 }
 
 @Composable
@@ -82,6 +95,7 @@ private fun Board(
     photo: String?,
     actions: BoardActions?,
     weather: Weather = Weather.Loading,
+    timer: BoardTimer? = null,
 ) {
     val scene = settings.palette.scene
     val right = settings.position == Position.Right
@@ -125,12 +139,12 @@ private fun Board(
                 Position.Right -> 1f
             }
             Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = vertical)) {
-                if (actions != null) Header(actions.customize)
+                if (actions != null) Header(actions, timer, compact)
                 Box(
                     Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f),
                 ) {
-                    Clock(settings, now, system24Hour, portrait, weather, actions?.openWeather)
+                    Clock(settings, now, system24Hour, portrait, weather, actions)
                 }
                 if (unavailable && actions != null) {
                     Text(
@@ -150,19 +164,27 @@ private fun Board(
 }
 
 @Composable
-private fun Header(customize: () -> Unit) {
+private fun Header(actions: BoardActions, timer: BoardTimer?, compact: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            painterResource(R.drawable.ic_sunset), contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Dimens.brand).scale(1.85f),
-        )
-        Spacer(Modifier.width(Dimens.gap))
-        Text(
-            stringResource(R.string.app_name), color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium,
-            letterSpacing = (-0.035).em, modifier = Modifier.weight(1f), maxLines = 1,
-        )
-        BoardButton(R.drawable.ic_customize, stringResource(R.string.customize), customize, iconOnly = true)
+        if (timer == null || !compact) {
+            Icon(
+                painterResource(R.drawable.ic_sunset), contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Dimens.brand).scale(1.85f),
+            )
+            Spacer(Modifier.width(Dimens.gap))
+            Text(
+                stringResource(R.string.app_name), color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium,
+                letterSpacing = (-0.035).em, modifier = Modifier.weight(1f), maxLines = 1,
+            )
+        }
+        if (timer != null) {
+            Box(if (compact) Modifier.weight(1f) else Modifier) {
+                TimerReadout(timer, compact, actions.openTimer, actions.clearTimer)
+            }
+            Spacer(Modifier.width(Dimens.regular))
+        }
+        BoardButton(R.drawable.ic_customize, stringResource(R.string.customize), actions.customize, iconOnly = true)
     }
 }
 
@@ -196,7 +218,7 @@ private fun Clock(
     system24Hour: Boolean,
     portrait: Boolean,
     weather: Weather,
-    openWeather: (() -> Unit)?,
+    actions: BoardActions?,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val time = now.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
@@ -217,7 +239,10 @@ private fun Clock(
         val white = MaterialTheme.colorScheme.onSurface
         val shadow = Shadow(Color.Black.copy(alpha = 0.32f), blurRadius = with(density) { Dimens.large.toPx() })
         val inset = with(density) { maxSize.toDp() * 0.048f }
-        val showWeather = settings.showWeather && (openWeather != null || weather is Weather.Current)
+        val showWeather = settings.showWeather && (actions != null || weather is Weather.Current)
+        val timerAction = if (actions == null) Modifier else Modifier.clickable(
+            role = Role.Button, onClickLabel = stringResource(R.string.set_timer), onClick = actions.openTimer,
+        )
         val compactWeather = maxWidth < Dimens.compactWidth || maxHeight < Dimens.shortHeight
         val dateLine: @Composable () -> Unit = {
             if (settings.showDate) {
@@ -238,7 +263,7 @@ private fun Clock(
         Column(horizontalAlignment = align) {
             if (showWeather) dateLine()
             BasicText(
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f, fill = false).then(timerAction),
                 text = buildAnnotatedString {
                     append(time.digits)
                     time.period?.let {
@@ -258,7 +283,7 @@ private fun Clock(
                 dateLine()
             } else {
                 Box(Modifier.padding(horizontal = inset).padding(top = Dimens.small)) {
-                    WeatherReadout(settings.city, settings.fahrenheit, weather, openWeather, compactWeather, shadow)
+                    WeatherReadout(settings.city, settings.fahrenheit, weather, actions?.openWeather, compactWeather, shadow)
                 }
             }
         }
@@ -301,13 +326,28 @@ private fun MemoCard(memo: String, short: Boolean, onEdit: (() -> Unit)?) {
     }
 }
 
+private val previewActions = BoardActions({}, {}, {}, {}, {})
+
+@Preview(name = "Tablet timer", widthDp = 1280, heightDp = 800)
+@Preview(name = "Phone timer", widthDp = 360, heightDp = 800)
+@Composable
+fun TimerBoardPreview() {
+    HomePulseTheme {
+        Board(
+            BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
+            false, null, previewActions, Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
+            timer = BoardTimer(5400, SystemClock.elapsedRealtime() - 1_077_000),
+        )
+    }
+}
+
 @Preview(name = "Tablet", widthDp = 1280, heightDp = 800)
 @Composable
 fun TabletPreview() {
     HomePulseTheme {
         Board(
             BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
-            false, null, BoardActions({}, {}, {}),
+            false, null, previewActions,
             Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
         )
     }
@@ -323,7 +363,7 @@ fun PhonePreview() {
     HomePulseTheme(settings.palette) {
         Board(
             settings, LocalDateTime.of(2026, 9, 21, 18, 24), true, null,
-            BoardActions({}, {}, {}),
+            previewActions,
             Weather.Current(city, Coordinates(city.latitude, city.longitude), 7.4, 61, false),
         )
     }

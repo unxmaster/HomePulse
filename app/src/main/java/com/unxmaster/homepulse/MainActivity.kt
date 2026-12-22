@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,7 +66,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Editor { Customize, Memo }
+private enum class Editor { Customize, Memo, Timer }
 private enum class LocationPrompt { Explain, Denied }
 
 private fun Context.openWeatherApp(): Boolean {
@@ -85,6 +86,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
     val board by viewModel.board.collectAsStateWithLifecycle()
     val error by viewModel.saveError.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
+    var timer by rememberSaveable { mutableStateOf<BoardTimer?>(null) }
     var choosingCity by rememberSaveable { mutableStateOf(false) }
     var showingForecast by rememberSaveable { mutableStateOf(false) }
     var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
@@ -135,15 +137,25 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     viewModel.update { it.copy(locationExplained = true) }
                 }
             }
+            val clearTimer = {
+                timer = null
+                editor = null
+            }
             LiveBoard(
-                settings, weather,
-                BoardActions({ editor = Editor.Customize }, { editor = Editor.Memo }) {
-                    when (weather) {
-                        Weather.PermissionRequired -> prompt = LocationPrompt.Explain
-                        Weather.LocationUnavailable -> chooseCity()
-                        else -> showingForecast = !context.openWeatherApp()
-                    }
-                },
+                settings, weather, timer = timer,
+                actions = BoardActions(
+                    customize = { editor = Editor.Customize },
+                    editMemo = { editor = Editor.Memo },
+                    openTimer = { editor = Editor.Timer },
+                    clearTimer = clearTimer,
+                    openWeather = {
+                        when (weather) {
+                            Weather.PermissionRequired -> prompt = LocationPrompt.Explain
+                            Weather.LocationUnavailable -> chooseCity()
+                            else -> showingForecast = !context.openWeatherApp()
+                        }
+                    },
+                ),
             )
             when (editor) {
                 Editor.Customize -> CustomizeDialog(
@@ -160,6 +172,14 @@ private fun HomePulse(viewModel: BoardViewModel) {
                         viewModel.update { it.copy(memo = memo) }
                         editor = null
                     },
+                    onDismiss = { editor = null },
+                )
+                Editor.Timer -> TimerDialog(
+                    onStart = { seconds ->
+                        timer = BoardTimer(seconds, SystemClock.elapsedRealtime())
+                        editor = null
+                    },
+                    onClear = if (timer == null) null else clearTimer,
                     onDismiss = { editor = null },
                 )
                 null -> if (error == null && !choosingCity && prompt == null && !showingForecast) {

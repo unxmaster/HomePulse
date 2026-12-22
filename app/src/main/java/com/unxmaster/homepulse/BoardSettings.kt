@@ -2,6 +2,7 @@ package com.unxmaster.homepulse
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
+import java.io.Serializable
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -45,6 +46,40 @@ fun minuteTicks(now: () -> LocalDateTime = { LocalDateTime.now() }) = flow {
         emit(time)
         delay(60_000L - time.second * 1_000L - time.nano / 1_000_000)
     }
+}
+
+fun timerSeconds(hours: String, minutes: String, seconds: String): Int? {
+    fun String.part(limit: Int) = ifEmpty { "0" }.toIntOrNull()?.takeIf { it in 0..limit }
+    val h = hours.part(99) ?: return null
+    val m = minutes.part(59) ?: return null
+    val s = seconds.part(59) ?: return null
+    return (h * 3600 + m * 60 + s).takeIf { it > 0 }
+}
+
+data class BoardTimer(val durationSeconds: Int, val startedAtMillis: Long) : Serializable {
+    fun remainingSeconds(nowMillis: Long): Int {
+        val elapsed = (nowMillis - startedAtMillis).coerceAtLeast(0) / 1_000
+        return (durationSeconds - elapsed).coerceAtLeast(0).toInt()
+    }
+
+    fun ticks(now: () -> Long) = flow {
+        while (true) {
+            val time = now()
+            val remaining = remainingSeconds(time)
+            emit(remaining)
+            if (remaining == 0) break
+            // Align to the original start, even after a delayed frame or a background pause.
+            delay(1_000 - (time - startedAtMillis) % 1_000)
+        }
+    }
+}
+
+fun timerText(seconds: Int, locale: Locale): String {
+    val hours = seconds / 3600
+    val minutes = seconds / 60 % 60
+    val remainder = seconds % 60
+    return if (hours > 0) String.format(locale, "%02d:%02d:%02d", hours, minutes, remainder)
+    else String.format(locale, "%02d:%02d", minutes, remainder)
 }
 
 fun slideshow(photos: List<String>, interval: Interval) = flow {

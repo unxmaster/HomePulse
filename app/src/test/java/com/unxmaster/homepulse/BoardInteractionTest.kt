@@ -1,25 +1,36 @@
 package com.unxmaster.homepulse
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.READ_CALENDAR
 import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.MatrixCursor
+import android.location.Address
+import android.location.Geocoder
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.Process
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import android.service.notification.StatusBarNotification
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,8 +41,12 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -39,8 +54,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -58,7 +76,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowGeocoder
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -103,6 +124,61 @@ class BoardInteractionTest {
         ui.onNodeWithText("Clear").performClick()
         ui.onNodeWithText("Add photos").assertIsDisplayed()
         ui.onNodeWithContentDescription("Photo 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `empty and single selections stay static and changing the selection resets the slide`() {
+        val settings = mutableStateOf(BoardSettings(interval = Interval.TenSeconds))
+        host.get().setContent { Text(currentPhoto(settings.value) ?: "No photo") }
+        ui.onNodeWithText("No photo").assertIsDisplayed()
+        settings.value = settings.value.copy(photos = listOf("Only"))
+        ui.waitForIdle()
+        ui.mainClock.advanceTimeBy(20_000)
+        ui.onNodeWithText("Only").assertIsDisplayed()
+        settings.value = settings.value.copy(photos = listOf("First", "Second"))
+        ui.onNodeWithText("First").assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(10_000)
+        ui.onNodeWithText("Second").assertIsDisplayed()
+        settings.value = settings.value.copy(photos = listOf("New", "Other"))
+        ui.onNodeWithText("New").assertIsDisplayed()
+    }
+
+    @Test
+    fun `activity recreation keeps the current slide and its original deadline`() {
+        val settings = BoardSettings(photos = listOf("First", "Second", "Third"), interval = Interval.TenSeconds)
+        fun showPhoto() = host.get().setContent { Text(requireNotNull(currentPhoto(settings))) }
+        showPhoto()
+        ui.onNodeWithText("First").assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(10_000)
+        ui.onNodeWithText("Second").assertIsDisplayed()
+        // Compose's virtual delays and Android's elapsedRealtime are separate clocks in Robolectric.
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(4))
+        host.recreate()
+        showPhoto()
+        ui.onNodeWithText("Second").assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(5_500)
+        ui.onNodeWithText("Second").assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(600)
+        ui.onNodeWithText("Third").assertIsDisplayed()
+    }
+
+    @Test
+    fun `choosing random in Customize preserves the original photo order for switching back`() {
+        val photos = listOf("one", "two", "three")
+        val settings = mutableStateOf(BoardSettings(photos = photos))
+        host.get().setContent {
+            HomePulseTheme {
+                CustomizeDialog(
+                    settings.value, null, { change -> settings.value = change(settings.value) },
+                    false, {}, {}, {}, {}, {}, null, {}, {},
+                )
+            }
+        }
+        ui.onNodeWithText("Ordered").performScrollTo().assertIsSelected()
+        ui.onNodeWithText("Random").performClick().assertIsSelected()
+        assertEquals(SlideOrder.Random, settings.value.slideOrder)
+        ui.onNodeWithText("Ordered").performClick().assertIsSelected()
+        assertEquals(photos, settings.value.photos)
     }
 
     @Test
@@ -204,6 +280,73 @@ class BoardInteractionTest {
     }
 
     @Test
+    fun `returning from Clock clears canceled board timers and discovers timers started in Clock`() = runTest {
+        val listener = Robolectric.setupService(ClockTimerListener::class.java)
+        val app = listener.application
+        BoardRepository(app.boardStore, PickerAccess(app.contentResolver)).update {
+            it.copy(showWeather = false, showCalendar = false)
+        }
+        val clock = ComponentName("test.clock", "SetTimer")
+        shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(clock)
+            addIntentFilterForActivity(clock, IntentFilter(AlarmClock.ACTION_SET_TIMER).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+            })
+            addIntentFilterForActivity(clock, IntentFilter(AlarmClock.ACTION_SHOW_TIMERS).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+            })
+        }
+        shadowOf(app.getSystemService(NotificationManager::class.java))
+            .setNotificationListenerAccessGranted(ComponentName(app, ClockTimerListener::class.java), true)
+        val now = System.currentTimeMillis()
+        fun countdown(pkg: String, label: String = "Tea", seconds: Int = 180) = StatusBarNotification(
+            pkg, pkg, 42, null, 0, 0, 0,
+            Notification.Builder(app, "timer").setContentTitle(label).setWhen(now + seconds * 1_000L)
+                .setUsesChronometer(true).setChronometerCountDown(true).build(),
+            Process.myUserHandle(), now,
+        )
+        shadowOf(listener).addActiveNotification(countdown("not.a.clock"))
+        listener.onListenerConnected()
+        val board = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val openTimers = SemanticsMatcher("Clock countdown") {
+            it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open timers in Clock"
+        }
+        try {
+            ui.waitUntilExactlyOneExists(hasContentDescription("Customize"), 5_000)
+            ui.onNode(openTimers).assertDoesNotExist()
+            ui.onNode(SemanticsMatcher("Set timer") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "Set timer"
+            }).performClick()
+            ui.onNodeWithContentDescription("Increase Minutes").performClick()
+            ui.onNodeWithText("Start").performClick()
+            ui.waitForIdle()
+            val request = shadowOf(board.get()).nextStartedActivity
+            assertEquals(AlarmClock.ACTION_SET_TIMER, request.action)
+            val label = requireNotNull(request.getStringExtra(AlarmClock.EXTRA_MESSAGE))
+            val started = countdown(clock.packageName, label, 60)
+            val key = shadowOf(listener).addActiveNotification(started)
+            listener.onNotificationPosted(started)
+            ui.onNode(openTimers).performClick()
+            assertEquals(AlarmClock.ACTION_SHOW_TIMERS, shadowOf(board.get()).nextStartedActivity.action)
+            board.pause()
+            listener.cancelNotification(key)
+            board.resume()
+            ui.mainClock.advanceTimeBy(2_000)
+            ui.onNode(openTimers).assertDoesNotExist()
+
+            board.pause()
+            shadowOf(listener).addActiveNotification(countdown(clock.packageName))
+            board.resume()
+            ui.waitUntilExactlyOneExists(openTimers, 5_000)
+            ui.onNode(openTimers).assertIsDisplayed()
+        } finally {
+            board.close()
+            listener.onListenerDisconnected()
+            listener.onDestroy()
+        }
+    }
+
+    @Test
     fun `reopening a local countdown states that there is no alarm`() {
         host.get().setContent {
             HomePulseTheme {
@@ -215,15 +358,192 @@ class BoardInteractionTest {
     }
 
     @Test
+    fun `a full agenda leaves space above the memo even when scrolled to the last event`() {
+        val start = Instant.now()
+        val events = List(20) { index ->
+            CalendarEvent(index.toLong(), "Event $index", start, start.plusSeconds(3_600), false)
+        }
+        val agenda = Agenda.Upcoming(events, ZoneId.systemDefault())
+        val position = mutableStateOf(Position.Left)
+        host.get().setContent {
+            HomePulseTheme {
+                val settings = BoardSettings(position = position.value, memo = "Reminder", showWeather = false)
+                LiveBoard(settings, Weather.Loading, previewActions, agenda = agenda)
+            }
+        }
+        for (layout in Position.entries) {
+            position.value = layout
+            ui.onNode(hasScrollToIndexAction()).performScrollToIndex(events.lastIndex)
+            val last = ui.onNodeWithText(events.last().title).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val memo = ui.onNodeWithText("Reminder").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val gap = with(ui.density) { (memo.top - last.bottom).toDp() }
+            assertTrue("$layout gap: $gap", gap >= 16.dp)
+        }
+    }
+
+    @Test
+    fun `music controls fit beside the clock and agenda in narrow and short board layouts`() {
+        val size = mutableStateOf(DpSize(360.dp, 600.dp))
+        val settings = BoardSettings(showMusic = true, position = Position.Center, memo = "Reminder", fahrenheit = false)
+        val music = NowPlaying("Morning light", "The Waves", null, null, false, {}, {}, {})
+        val weather = Weather.Current(null, Coordinates(48.85, 2.35), 18.0, 0, true)
+        val agenda = Agenda.Upcoming(emptyList(), ZoneId.systemDefault())
+        host.get().setContent {
+            HomePulseTheme {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.size(size.value)) {
+                        LiveBoard(settings, weather, previewActions, agenda = agenda, music = music)
+                    }
+                }
+            }
+        }
+        for (layout in listOf(size.value, DpSize(740.dp, 360.dp))) {
+            size.value = layout
+            ui.onNodeWithText("The Waves").assertIsDisplayed()
+            ui.onNodeWithText("18°C").assertIsDisplayed()
+            ui.onNodeWithText("Reminder").assertIsDisplayed()
+            ui.onNodeWithText("No events in the next 7 days").assertIsDisplayed()
+            ui.onNode(SemanticsMatcher("Set timer") {
+                it.config.getOrNull(SemanticsActions.OnClick)?.label == "Set timer"
+            }).assertIsDisplayed()
+            for (control in listOf("Previous track", "Play", "Next track")) {
+                ui.onNodeWithContentDescription(control).assertIsDisplayed()
+                    .assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp)
+            }
+        }
+    }
+
+    @Test
+    fun `current weather shows the Android locality and keeps the reading through refresh`() = runTest {
+        val activity = host.get()
+        val geocoder = Geocoder(activity)
+        val location = DeviceLocation(activity, geocoder)
+        val point = Coordinates(48.85, 2.35)
+        val address = Address(Locale.FRANCE).apply { locality = "Paris"; adminArea = "Region" }
+        ShadowGeocoder.setIsPresent(true)
+        shadowOf(geocoder).setFromLocation(listOf(address))
+        assertNull(location.placeName(point))
+        shadowOf(activity.application).grantPermissions(ACCESS_COARSE_LOCATION)
+        val reading = mutableStateOf(Weather.Current(null, point, 18.0, 0, true))
+        activity.setContent {
+            HomePulseTheme { WeatherReadout(null, false, reading.value, null, true, boardTextShadow()) }
+        }
+        ui.onNodeWithText("Current location").assertIsDisplayed()
+        val named = reading.value.copy(locationName = location.placeName(point))
+        reading.value = named.copy(refresh = Weather.Refresh.Updating)
+        ui.onNodeWithText("Paris").assertIsDisplayed()
+        ui.onNodeWithText("18°C").assertIsDisplayed()
+        ui.onNodeWithText("Sunny").assertIsDisplayed()
+        ui.onNodeWithText("Updating…").assertIsDisplayed()
+        ui.onNodeWithText("Updating weather…").assertDoesNotExist()
+        reading.value = named.copy(refresh = Weather.Refresh.Stale)
+        ui.onNodeWithText("Last known").assertIsDisplayed()
+        ui.onNodeWithText("Updating…").assertDoesNotExist()
+        reading.value = named.copy(celsius = 19.0)
+        ui.onNodeWithText("19°C").assertIsDisplayed()
+        ui.onNodeWithText("Last known").assertDoesNotExist()
+    }
+
+    @Test
+    fun `local weather falls back to an area or no name when Android cannot resolve a city`() = runTest {
+        val activity = host.get()
+        shadowOf(activity.application).grantPermissions(ACCESS_COARSE_LOCATION)
+        ShadowGeocoder.setIsPresent(true)
+        val geocoder = Geocoder(activity)
+        val location = DeviceLocation(activity, geocoder)
+        val point = Coordinates(48.85, 2.35)
+        val address = Address(Locale.FRANCE).apply { locality = " "; subAdminArea = " District " }
+        shadowOf(geocoder).setFromLocation(listOf(address))
+        assertEquals("District", location.placeName(point))
+        shadowOf(geocoder).setErrorMessage("Unavailable")
+        assertNull(location.placeName(point))
+        ShadowGeocoder.setIsPresent(false)
+        assertNull(location.placeName(point))
+    }
+
+    @Test
+    fun `forecast opens hourly first and keeps daily rows with peak chances through refresh`() {
+        val named = Weather.Current(null, Coordinates(48.85, 2.35), 18.0, 0, true, locationName = "Paris")
+        val reading = mutableStateOf(named)
+        val requests = mutableListOf<ForecastPeriod>()
+        val today = LocalDate.now()
+        host.get().setContent {
+            HomePulseTheme {
+                ForecastDialog(BoardSettings(fahrenheit = false), reading.value, { _, period ->
+                    requests += period
+                    when (period) {
+                        ForecastPeriod.Hourly -> listOf(ForecastHour(today.atTime(12, 0), 0, 20.0, true, 0))
+                        ForecastPeriod.Daily -> listOf(ForecastDay(today, 61, 12.0, 22.0, 45, cloudCover = 90))
+                    }
+                }, {})
+            }
+        }
+        ui.onNodeWithText("Paris").assertIsDisplayed()
+        val hourly = ui.onNodeWithText("Hourly").assertIsSelected()
+        val daily = ui.onNodeWithText("Daily")
+        assertTrue(hourly.fetchSemanticsNode().boundsInRoot.left < daily.fetchSemanticsNode().boundsInRoot.left)
+        ui.onNodeWithText("Next 24 hours · Local time").assertDoesNotExist()
+        ui.onNodeWithText("Sunny - 0% rain").assertIsDisplayed()
+        assertEquals(listOf(ForecastPeriod.Hourly), requests)
+        daily.performClick().assertIsSelected()
+        ui.onNodeWithText("High / Low").assertDoesNotExist()
+        assertForecastColumns(today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US), "Overcast - 45% rain", "22°C")
+        ui.onNodeWithText("12°C").assertIsDisplayed()
+        reading.value = named.copy(refresh = Weather.Refresh.Updating)
+        ui.onNodeWithText("Updating…").assertIsDisplayed()
+        ui.onNodeWithText("22°C").assertIsDisplayed()
+        assertEquals(listOf(ForecastPeriod.Hourly, ForecastPeriod.Daily), requests)
+    }
+
+    @Test
+    fun `narrow forecast keeps three aligned columns and omits missing chances`() {
+        val current = Weather.Current(null, Coordinates(48.85, 2.35), 2.0, 0, true)
+        val noon = LocalDate.now().atTime(12, 0)
+        host.get().setContent {
+            HomePulseTheme {
+                Box(Modifier.size(320.dp, 560.dp)) {
+                    ForecastContent(BoardSettings(clockMode = ClockMode.TwentyFour, fahrenheit = false), current) { _, _ ->
+                        listOf(
+                            ForecastHour(noon, 71, 1.0, true, 10, cloudCover = 100),
+                            ForecastHour(noon.plusHours(1), 53, 11.0, true, 55, cloudCover = 70),
+                            ForecastHour(noon.plusHours(2), 3, -2.0, true, 20),
+                            ForecastHour(noon.plusHours(3), 71, -3.0, true),
+                        )
+                    }
+                }
+            }
+        }
+        val first = assertForecastColumns("12:00", "Overcast - 10% snow", "1°C")
+        val second = assertForecastColumns("13:00", "Partly cloudy - 55% drizzle", "11°C")
+        assertEquals(first, second)
+        ui.onNodeWithText("Overcast - 20% snow").assertIsDisplayed()
+        ui.onNodeWithText("Snow").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Precipitation:", substring = true).assertDoesNotExist()
+    }
+
+    private fun assertForecastColumns(label: String, condition: String, temperature: String): List<Float> {
+        fun bounds(text: String) = ui.onNodeWithText(text).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val left = bounds(label)
+        val middle = bounds(condition)
+        val right = bounds(temperature)
+        assertTrue(left.right < middle.left && middle.right < right.left)
+        assertTrue(left.center.y in middle.top..middle.bottom && right.center.y in middle.top..middle.bottom)
+        return listOf(left.left, middle.left, right.right)
+    }
+
+    @Test
     fun `a stale first forecast day is not labeled Today`() {
         val zone = ZoneId.of("Pacific/Kiritimati")
         val yesterday = LocalDate.now(zone).minusDays(1)
         val current = Weather.Current(null, Coordinates(1.87, -157.4), 27.0, 0, true, zone = zone)
         host.get().setContent {
             HomePulseTheme {
-                ForecastContent(BoardSettings(), current) { _, _ -> listOf(ForecastDay(yesterday, 0, 22.0, 30.0)) }
+                ForecastContent(BoardSettings(), current) { _, period ->
+                    if (period == ForecastPeriod.Daily) listOf(ForecastDay(yesterday, 0, 22.0, 30.0)) else emptyList()
+                }
             }
         }
+        ui.onNodeWithText("Daily").performClick()
         ui.onNodeWithText(yesterday.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US)).assertIsDisplayed()
         ui.onNodeWithText("Today").assertDoesNotExist()
     }

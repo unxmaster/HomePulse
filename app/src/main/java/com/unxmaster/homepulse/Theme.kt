@@ -1,6 +1,7 @@
 package com.unxmaster.homepulse
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ object BoardSize {
     val icon = 20.dp
     val brand = 36.dp
     val photoThumbnail = 84.dp
+    val musicInlineWidth = 360.dp
     val panel = 500.dp
     val agendaTitle = 20.sp
     val agendaTime = 18.sp
@@ -63,6 +65,8 @@ object BoardSize {
     val dateMax = 32.sp
     val clockStep = 2.sp
 }
+
+internal val Typography.detailBody get() = titleLarge.copy(fontSize = 20.sp)
 
 @Composable
 internal fun boardTextShadow() = Shadow(

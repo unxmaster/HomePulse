@@ -114,6 +114,8 @@ fun CustomizeDialog(
     settings: BoardSettings,
     agenda: Agenda?,
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
+    notificationAccess: Boolean,
+    onNotificationAccess: () -> Unit,
     onPick: () -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
@@ -125,7 +127,8 @@ fun CustomizeDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.padding(Dimens.regular)) {
             CustomizePanel(
-                settings, agenda, onChange, onPick, onRemove, onClear, onChooseCity, onUseCurrentLocation, onScreenSaver, onDismiss,
+                settings, agenda, onChange, notificationAccess, onNotificationAccess,
+                onPick, onRemove, onClear, onChooseCity, onUseCurrentLocation, onScreenSaver, onDismiss,
             )
         }
     }
@@ -136,6 +139,8 @@ private fun CustomizePanel(
     settings: BoardSettings,
     agenda: Agenda?,
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
+    notificationAccess: Boolean,
+    onNotificationAccess: () -> Unit,
     onPick: () -> Unit,
     onRemove: (String) -> Unit,
     onClear: () -> Unit,
@@ -237,6 +242,16 @@ private fun CustomizePanel(
                 Column {
                     Toggle(R.string.show_date, settings.showDate) { show -> onChange { it.copy(showDate = show) } }
                     Toggle(R.string.show_memo, settings.showMemo) { show -> onChange { it.copy(showMemo = show) } }
+                    Toggle(R.string.show_music, settings.showMusic) { show -> onChange { it.copy(showMusic = show) } }
+                    if (settings.showMusic) {
+                        Text(
+                            stringResource(if (notificationAccess) R.string.music_ready else R.string.music_access_hint),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onNotificationAccess) {
+                            Text(stringResource(if (notificationAccess) R.string.clock_manage_access else R.string.music_access))
+                        }
+                    }
                     Toggle(R.string.show_calendar, settings.showCalendar) { show ->
                         onChange { it.copy(showCalendar = show, calendarRequested = false) }
                     }
@@ -270,6 +285,11 @@ private fun CustomizePanel(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 PhotoChoices(settings.photos, onPick, onRemove, onClear)
                 if (settings.photos.size > 1) {
+                    Options(R.string.slide_order, SlideOrder.entries, settings.slideOrder, { value ->
+                        onChange { it.copy(slideOrder = value) }
+                    }) { order ->
+                        OptionLabel(stringResource(if (order == SlideOrder.Ordered) R.string.ordered else R.string.random))
+                    }
                     Options(R.string.slide_interval, Interval.entries, settings.interval, { value ->
                         onChange { it.copy(interval = value) }
                     }) { interval ->
@@ -571,12 +591,12 @@ fun CustomizePreview() {
             CalendarSource("3", "Holidays", ""),
         ),
     )
-    HomePulseTheme { CustomizePanel(settings, agenda, {}, {}, {}, {}, {}, {}, {}, {}) }
+    HomePulseTheme { CustomizePanel(settings, agenda, {}, false, {}, {}, {}, {}, {}, {}, {}, {}) }
 }
 
 @Preview(name = "Calendar off", widthDp = 500, heightDp = 800)
 @Composable
 fun CalendarOffPreview() {
     val settings = BoardSettings(showCalendar = false, screenOnMode = ScreenOnMode.System, sleepEnabled = false)
-    HomePulseTheme { CustomizePanel(settings, null, {}, {}, {}, {}, {}, null, {}, {}) }
+    HomePulseTheme { CustomizePanel(settings, null, {}, false, {}, {}, {}, {}, {}, null, {}, {}) }
 }

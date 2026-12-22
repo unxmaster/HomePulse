@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -31,10 +32,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -63,7 +66,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.BitmapImage
 import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.AsyncImage
@@ -77,6 +83,7 @@ import coil3.request.SuccessResult
 import coil3.request.transitionFactory
 import coil3.transition.CrossfadeTransition
 import coil3.transition.Transition
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -101,12 +108,32 @@ fun LiveBoard(
     actions: BoardActions,
     timer: BoardTimer? = null,
     agenda: Agenda? = null,
+    music: NowPlaying? = null,
 ) {
     val now by remember { minuteTicks() }.collectAsStateWithLifecycle(LocalDateTime.now())
-    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), actions, weather, timer, agenda)
+    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), actions, weather, timer, agenda, music)
 }
 
 private fun slideKey(uri: String) = "slide:$uri"
+
+@Composable
+internal fun currentPhoto(settings: BoardSettings): String? {
+    val photos = settings.photos
+    if (photos.size < 2) return photos.firstOrNull()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var slide by rememberSaveable(photos, settings.slideOrder, settings.interval) {
+        mutableStateOf(settings.nextSlide(SystemClock.elapsedRealtime()))
+    }
+    LaunchedEffect(lifecycle, photos, settings.slideOrder, settings.interval) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(slide.changeAtMillis - SystemClock.elapsedRealtime())
+                slide = settings.nextSlide(SystemClock.elapsedRealtime(), slide)
+            }
+        }
+    }
+    return photos[slide.remaining.first()]
+}
 
 @OptIn(ExperimentalCoilApi::class)
 @Composable
@@ -120,10 +147,7 @@ private fun PhotoBackground(
     if (photoHasAlpha != false) {
         Landscape(settings.palette.scene, Modifier.fillMaxSize(), mirror = settings.position == Position.Right)
     }
-    if (photos.isEmpty()) return
-    val uri = remember(photos, settings.interval) {
-        slideshow(photos, settings.interval)
-    }.collectAsStateWithLifecycle(photos.first()).value ?: return
+    val uri = currentPhoto(settings) ?: return
     val context = LocalContext.current
     val size = LocalWindowInfo.current.containerSize
     // A loop larger than the cache evicts each slide before it is used again.
@@ -175,6 +199,7 @@ private fun Board(
     weather: Weather = Weather.Loading,
     timer: BoardTimer? = null,
     agenda: Agenda? = null,
+    music: NowPlaying? = null,
 ) {
     val scene = settings.palette.scene
     val right = settings.position == Position.Right
@@ -212,19 +237,24 @@ private fun Board(
                 Position.Right -> 1f
             }
             Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = vertical)) {
-                Header(actions, timer, compact)
+                val musicInHeader = short && !compact
+                Header(actions, timer, compact, if (musicInHeader) music else null)
                 val alignment = BiasAbsoluteAlignment(horizontal, if (portrait) -0.64f else -0.12f)
                 BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = alignment) {
                     val clockSize = minOf(maxWidth * if (portrait) 0.345f else 0.197f, maxHeight * 0.61f)
                     val inset = clockSize * 0.048f
                     val clock: @Composable () -> Unit = {
-                        Clock(settings, now, system24Hour, clockSize, inset, weather, actions)
+                        Clock(settings, now, system24Hour, clockSize, inset, weather, actions, if (musicInHeader) null else music)
                     }
                     if (agenda == null) {
                         clock()
                     } else if (portrait || settings.position == Position.Center) {
                         val tight = maxHeight < Dimens.shortHeight
-                        val limit = maxHeight * if (tight) 0.44f else 0.55f
+                        val limit = maxHeight * when {
+                            music != null && !musicInHeader -> 0.4f
+                            tight -> 0.44f
+                            else -> 0.55f
+                        }
                         Column {
                             Box(Modifier.fillMaxWidth().weight(1f, fill = false), contentAlignment = alignment) {
                                 clock()
@@ -260,6 +290,10 @@ private fun Board(
                         modifier = Modifier.padding(bottom = Dimens.small),
                     )
                 }
+                val hasMemo = settings.showMemo && (settings.memo.isNotBlank() || actions.editMemo != null)
+                if (hasMemo && agenda is Agenda.Upcoming && agenda.events.isNotEmpty()) {
+                    Spacer(Modifier.height(Dimens.gap))
+                }
                 if (settings.showMemo && settings.memo.isNotBlank()) {
                     MemoCard(settings.memo, short, actions.editMemo)
                 } else if (settings.showMemo && actions.editMemo != null) {
@@ -271,9 +305,13 @@ private fun Board(
 }
 
 @Composable
-private fun Header(actions: BoardActions, timer: BoardTimer?, compact: Boolean) {
+private fun Header(actions: BoardActions, timer: BoardTimer?, compact: Boolean, music: NowPlaying?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (timer == null || !compact) {
+        if (music != null) {
+            Box(Modifier.weight(1f).padding(end = Dimens.small)) {
+                MusicControls(music)
+            }
+        } else if (timer == null || !compact) {
             Icon(
                 painterResource(R.drawable.ic_sunset), contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(Dimens.brand).scale(1.85f),
@@ -287,7 +325,7 @@ private fun Header(actions: BoardActions, timer: BoardTimer?, compact: Boolean) 
         }
         if (timer != null) {
             Box(if (compact) Modifier.weight(1f) else Modifier) {
-                TimerReadout(timer, compact, actions)
+                TimerReadout(timer, compact || music != null, actions)
             }
             Spacer(Modifier.width(Dimens.regular))
         }
@@ -338,6 +376,7 @@ private fun Clock(
     inset: Dp,
     weather: Weather,
     actions: BoardActions,
+    music: NowPlaying?,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val time = now.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
@@ -402,6 +441,9 @@ private fun Clock(
                 Box(Modifier.padding(horizontal = inset).padding(top = Dimens.small)) {
                     WeatherReadout(settings.city, settings.fahrenheit, weather, actions.openWeather, compactWeather, shadow)
                 }
+            }
+            if (music != null) {
+                MusicControls(music, Modifier.padding(horizontal = inset).padding(top = Dimens.gap))
             }
         }
     }

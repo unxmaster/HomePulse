@@ -1,5 +1,7 @@
 package com.unxmaster.homepulse
 
+import android.content.ComponentName
+import android.media.session.MediaSessionManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -7,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +37,7 @@ class BoardViewModel(
     private val deviceLocation: DeviceLocation,
     calendar: DeviceCalendar,
     private val weatherRepository: WeatherRepository,
+    val nowPlaying: Flow<NowPlaying?>,
 ) : ViewModel() {
     private val retry = Channel<Unit>(Channel.CONFLATED)
     val board = repository.settings
@@ -69,7 +73,9 @@ class BoardViewModel(
             if (request == null) return@flatMapLatest flowOf(Weather.Loading)
             val (city, access) = request
             if (access == LocationAccess.None) weatherRepository.current(city)
-            else weatherRepository.current(city) { deviceLocation.coordinates(cacheOnly = access == LocationAccess.CacheOnly) }
+            else weatherRepository.current(city, placeName = deviceLocation::placeName) {
+                deviceLocation.coordinates(cacheOnly = access == LocationAccess.CacheOnly)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), Weather.Loading)
 
@@ -128,6 +134,10 @@ class BoardViewModel(
                     DeviceLocation(app),
                     DeviceCalendar(app.contentResolver),
                     sharedWeather,
+                    observeNowPlaying(
+                        app.getSystemService(MediaSessionManager::class.java),
+                        ComponentName(app, ClockTimerListener::class.java),
+                    ),
                 )
             }
         }

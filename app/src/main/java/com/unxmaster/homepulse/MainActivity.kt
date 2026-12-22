@@ -119,7 +119,7 @@ private fun Context.startTimer(seconds: Int, component: ComponentName?): BoardTi
     return BoardTimer(seconds, SystemClock.elapsedRealtime(), target)
 }
 
-private fun Context.hasClockAccess(): Boolean =
+private fun Context.hasNotificationAccess(): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
         getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this, ClockTimerListener::class.java))
@@ -127,7 +127,7 @@ private fun Context.hasClockAccess(): Boolean =
         packageName in NotificationManagerCompat.getEnabledListenerPackages(this)
     }
 
-private fun Context.openClockAccess() {
+private fun Context.openNotificationAccess() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
             .putExtra(
@@ -147,38 +147,37 @@ private fun HomePulse(viewModel: BoardViewModel) {
     val error by viewModel.saveError.collectAsStateWithLifecycle()
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
     var timer by rememberSaveable { mutableStateOf<BoardTimer?>(null) }
+    var hiddenTimer by rememberSaveable { mutableStateOf<BoardTimer?>(null) }
     var choosingCity by rememberSaveable { mutableStateOf(false) }
     var showingForecast by rememberSaveable { mutableStateOf(false) }
     var prompt by rememberSaveable { mutableStateOf<LocationPrompt?>(null) }
     val context = LocalContext.current
-    var clockAccess by remember { mutableStateOf(false) }
+    var notificationAccess by remember { mutableStateOf(false) }
     var calendarAccess by remember { mutableStateOf(context.hasCalendarAccess()) }
     var requestingCalendar by rememberSaveable { mutableStateOf(false) }
     var eventKey by rememberSaveable { mutableStateOf<String?>(null) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        clockAccess = context.hasClockAccess()
+        notificationAccess = context.hasNotificationAccess()
         calendarAccess = context.hasCalendarAccess()
         viewModel.setLocationAccess(if (context.hasWeatherPermission()) LocationAccess.Foreground else LocationAccess.None)
     }
-    val watch = remember(clockAccess, timer?.clock) {
-        timer?.clock?.takeIf { clockAccess }?.let { ClockWatch(it, timer?.notificationKey) }
-    }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var synced by remember(watch) { mutableStateOf(false) }
-    LaunchedEffect(watch, lifecycle) {
-        if (watch == null) return@LaunchedEffect
-        ClockTimerListener.watch.value = watch
-        try {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    var synced by remember(notificationAccess, timer?.clock) { mutableStateOf(false) }
+    LaunchedEffect(notificationAccess, timer?.clock, timer == null, lifecycle) {
+        if (!notificationAccess || timer?.sentToClock == false) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val watch = ClockWatch(timer, hiddenTimer)
+            ClockTimerListener.watch.value = watch
+            try {
                 watch.observe { update ->
                     synced = update != null && update.time !is ClockTime.Removed
-                    if (update != null && timer?.clock == watch.target) {
-                        timer = timer?.reconcile(update, SystemClock.elapsedRealtime())
+                    if (update != null && timer?.clock == watch.target && timer?.sentToClock != false) {
+                        timer = timer.reconcile(update, SystemClock.elapsedRealtime())
                     }
                 }
+            } finally {
+                ClockTimerListener.watch.compareAndSet(watch, null)
             }
-        } finally {
-            ClockTimerListener.watch.compareAndSet(watch, null)
         }
     }
     fun useCurrentLocation() {
@@ -228,6 +227,9 @@ private fun HomePulse(viewModel: BoardViewModel) {
             }
         } else {
             val weather by viewModel.weather.collectAsStateWithLifecycle()
+            val music = if (settings.showMusic && notificationAccess) {
+                viewModel.nowPlaying.collectAsStateWithLifecycle(null, minActiveState = Lifecycle.State.RESUMED).value
+            } else null
             val requestCalendar = settings.showCalendar && !calendarAccess && !settings.calendarRequested
             LaunchedEffect(requestCalendar) {
                 if (requestCalendar && !requestingCalendar) {
@@ -254,11 +256,12 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 }
             }
             val clearTimer = {
+                hiddenTimer = timer?.takeIf { it.sentToClock }
                 timer = null
                 editor = null
             }
             LiveBoard(
-                settings, weather, timer = timer, agenda = agenda,
+                settings, weather, timer = timer, agenda = agenda, music = music,
                 actions = BoardActions(
                     customize = { editor = Editor.Customize },
                     editMemo = { editor = Editor.Memo },
@@ -283,6 +286,8 @@ private fun HomePulse(viewModel: BoardViewModel) {
             when (editor) {
                 Editor.Customize -> CustomizeDialog(
                     settings, agenda, viewModel::update,
+                    notificationAccess = notificationAccess,
+                    onNotificationAccess = context::openNotificationAccess,
                     onPick = { pickPhotos(MaxPhotos - settings.photos.size) },
                     onRemove = viewModel::removePhoto,
                     onClear = viewModel::clearPhotos,
@@ -296,10 +301,11 @@ private fun HomePulse(viewModel: BoardViewModel) {
                 Editor.Memo -> MemoDialog(settings.memo, viewModel::saveMemo, onDismiss = { editor = null })
                 Editor.Timer -> TimerDialog(
                     timer = timer,
-                    clockAccess = clockAccess,
+                    clockAccess = notificationAccess,
                     synced = synced,
-                    onClockAccess = context::openClockAccess,
+                    onClockAccess = context::openNotificationAccess,
                     onStart = { seconds, component ->
+                        hiddenTimer = null
                         timer = context.startTimer(seconds, component)
                         editor = null
                     },

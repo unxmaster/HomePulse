@@ -179,23 +179,23 @@ internal fun EventDialog(event: CalendarEvent, zone: ZoneId, mode: ClockMode, on
 @Composable
 internal fun EventDetails(event: CalendarEvent, zone: ZoneId, mode: ClockMode, system24Hour: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
+    val body = MaterialTheme.typography.detailBody
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.gap)) {
         if (event.calendarName.isNotBlank()) {
-            Text(event.calendarName, style = type.titleLarge, color = colors.primary)
+            Text(event.calendarName, style = body, color = colors.primary)
         }
         Text(
             event.title.ifBlank { stringResource(R.string.untitled_event) },
-            Modifier.semantics { heading() }, style = type.displaySmall, color = colors.onSurface,
+            Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, color = colors.onSurface,
         )
-        event.Schedule(zone, mode, system24Hour, type.headlineSmall)
+        event.Schedule(zone, mode, system24Hour, body)
         if (event.location.isNotBlank()) {
-            Text(stringResource(R.string.event_location), style = type.titleLarge, color = colors.primary)
-            Text(event.location, style = type.headlineSmall)
+            Text(stringResource(R.string.event_location), style = body, color = colors.primary)
+            Text(event.location, style = body)
         }
         if (event.description.isNotBlank()) {
-            Text(stringResource(R.string.event_notes), style = type.titleLarge, color = colors.primary)
-            Text(event.description, style = type.headlineSmall)
+            Text(stringResource(R.string.event_notes), style = body, color = colors.primary)
+            Text(event.description, style = body)
         }
     }
 }

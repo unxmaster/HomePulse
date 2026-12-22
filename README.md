@@ -23,7 +23,8 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 - With **Show upcoming events** enabled, choose **Clock and events layout** in Customize. In landscape, put the clock on either side with events opposite, or center both with events below the clock. In portrait, events stay below the clock and weather.
 - Allow Android’s calendar permission to see ongoing and upcoming events for today and the next six days. **Customize → Calendars** lets you choose one or more visible device calendars. All are included by default. HomePulse saves only the selected calendar IDs, not their contents. The board shows titles, dates and times. Tap an event to see its full details in larger text, including the calendar name, location and notes when available.
 - Timed events follow the device time zone and board clock format; all-day events retain their calendar dates. Turn off **Customize → Show upcoming events** to hide the agenda and stop reads. If you declined access, enable Calendar in **Android Settings → Apps → HomePulse → Permissions**. HomePulse never writes, saves or sends calendar entries.
-- Under **Customize → Photos**, tap **Add photos** to start a slideshow, then **Add** to append more photos (up to 30 total). Tap **×** on a thumbnail to remove just that photo, or **Clear** to return to the illustrated scene. Neither deletes originals. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes.
+- Under **Customize → Photos**, tap **Add photos** to start a slideshow, then **Add** to append more photos (up to 30 total). Tap **×** on a thumbnail to remove just that photo, or **Clear** to return to the illustrated scene. Neither deletes originals. One image stays still.
+- With multiple photos, choose **Ordered** (thumbnail order) or **Random** and an interval of 10 seconds, 30 seconds, 1 minute or 5 minutes. Random shows every photo once before reshuffling, without back-to-back repeats. Rotating the board preserves the current photo and its remaining time.
 - Swipe from the edge to reveal Android's system bars.
 
 ## Charging and sleep mode
@@ -34,19 +35,31 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 
 At the end time, a charging board that’s still open can stay awake again. HomePulse never forces the screen off, wakes a sleeping device or bypasses the lock screen. If the display is off, wake it normally.
 
+## Music controls
+
+Turn on **Customize → Show music controls**. If needed, tap **Set up notification access** and allow **HomePulse music and timers** in Android Settings. This is the same broad access used for Clock sync. Turning off music controls stops media monitoring without revoking Clock access.
+
+Start playback in another app. The main board shows the song title, artist and album art supplied by the player, with **Previous**, **Play/Pause** and **Next**. Unsupported actions are disabled. Playing sessions take priority over paused ones. The panel stays available while paused and disappears when the session ends. It never appears in the screen saver.
+
+HomePulse uses Android media sessions, not notification text, for playback. It doesn't save listening history or download artwork from the internet. Players that don't publish a media session won't appear.
+
 ## Optional Clock sync
 
-Tap the **clock → Sync with Clock**, then allow **HomePulse timer sync** in Android's notification access settings. Leave Clock's timer notifications enabled. Return to the board and start a timer. The setup window shows **Synced with Clock** when HomePulse can match its timer. Pause, resume, extend or cancel it in Clock; the board follows supported changes when you return. **Manage access** opens the same settings to revoke access.
+Tap the **clock → Sync with Clock**, then allow **HomePulse music and timers** in Android's notification access settings. Leave Clock's timer notifications enabled. Start a timer in HomePulse or directly in a compatible Clock app. The board follows one timer at a time. Tap the main clock to check for **Synced with Clock**. Pause, resume, extend or cancel the timer in Clock; HomePulse rechecks notifications when you return. A canceled countdown may take a moment to clear because some Clock apps briefly hide active timers. **Manage access** opens the same settings to revoke access for both Clock sync and music controls.
 
-Android grants broad notification access. HomePulse filters by user and the selected Clock package before inspecting notification content. It matches the current board timer by its unique **HomePulse #…** label and notification key. Notification content is neither saved nor shared. Hiding the countdown stops tracking it.
+Android grants broad notification access. While the main board is active, HomePulse checks only the current user's apps that handle Android's timer command. For timers started from the board, it checks the selected Clock app for the **HomePulse #…** label or a closely matching deadline if the label is missing. HomePulse uses the notification key to follow the timer. It doesn't store or share notification text.
 
 Android has no general timer query API. Sync needs an identifiable countdown notification; grouped timers, hidden labels, unrecognized pause text or some Clock apps may not work. Without a match, the board uses its last known timing. Only Clock can confirm whether its timer is running.
 
 ## Weather
 
-Allow approximate location for local weather, or **Choose city** to search by city or postal code without location access. A saved city overrides the device location until you select **Use current location**. In **Customize**, switch units or turn off **Show weather** to stop updates without losing settings.
+Allow approximate location for local weather, or **Choose city** to search by city or postal code without location access. HomePulse asks Android for the city or area name using the same approximate location. If Android can’t resolve a name, the board shows **Current location**. A saved city overrides the device location until you select **Use current location**. In **Customize**, switch units or turn off **Show weather** to stop updates without losing settings.
 
-Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse opens **Daily** with seven days of highs and lows. Switch to **Hourly** for the next 24 hours in the board location's local time. Tabs load on demand. The open forecast refreshes every quarter hour, and **Today** follows the forecast location’s date.
+Weather refreshes every 15 minutes. The last reading and open forecast stay visible with a small **Updating…** label while fresh data loads. If a refresh fails or hits a rate limit, the board marks the reading **Last known** until it can update. HomePulse keeps the reading in memory only and reuses it on reopening for up to 30 minutes if the location still matches.
+
+Tap the weather readout to open Android's registered weather app on Android 13 or newer. That app uses its own locations. When no compatible app is available, HomePulse opens **Hourly** with the next 24 hours in the board location's local time. Switch to **Daily** for seven days of highs and lows. Tabs load on demand. The open forecast refreshes every quarter hour, and **Today** follows the forecast location’s date.
+
+Both tabs show the time or day, condition (for example **Overcast - 10% snow**), and temperature in three columns. The percentage is Open-Meteo’s overall precipitation chance (the highest hourly chance on **Daily**), not a separate probability for each type. HomePulse uses the forecast type when available and otherwise estimates rain or snow from the hourly temperature or the midpoint of the daily high and low.
 
 Current, daily and hourly requests use [Open-Meteo](https://open-meteo.com/) with `models=best_match` and `timezone=auto`. Weather data and [GeoNames](https://www.geonames.org/) city data are provided under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). HomePulse formats conditions, rounds readings and converts units for display. The free API is for [non-commercial use](https://open-meteo.com/en/terms) and has rate limits.
 

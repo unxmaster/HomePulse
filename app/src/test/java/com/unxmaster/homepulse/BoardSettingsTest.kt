@@ -13,6 +13,7 @@ import org.junit.Test
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.Locale
+import kotlin.random.Random
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoardSettingsTest {
@@ -121,16 +122,23 @@ class BoardSettingsTest {
     }
 
     @Test
-    fun `slideshow emits immediately and wraps in order at the chosen interval`() = runTest {
-        val frames = slideshow(listOf("b", "a", "c"), Interval.Minute).take(4).toList()
-        assertEquals(listOf("b", "a", "c", "b"), frames)
-        assertEquals(180_000L, currentTime)
+    fun `slideshow starts immediately and wraps in order at the chosen interval`() {
+        val settings = BoardSettings(photos = listOf("b", "a", "c"), interval = Interval.Minute)
+        val frames = generateSequence(settings.nextSlide(0)) { settings.nextSlide(it.changeAtMillis, it) }.take(4).toList()
+        assertEquals(listOf("b", "a", "c", "b"), frames.map { settings.photos[it.remaining.first()] })
+        assertEquals(180_000L, frames[2].changeAtMillis)
     }
 
     @Test
-    fun `empty and single selections are static without scheduling a timer`() = runTest {
-        assertEquals(listOf(null), slideshow(emptyList(), Interval.TenSeconds).toList())
-        assertEquals(listOf("a"), slideshow(listOf("a"), Interval.TenSeconds).toList())
-        assertEquals(0L, currentTime)
+    fun `random order shuffles each complete round without repeating a photo at the boundary`() {
+        val settings = BoardSettings(photos = listOf("a", "b", "c", "d"), slideOrder = SlideOrder.Random)
+        val random = Random(42)
+        val slides = generateSequence(settings.nextSlide(0, random = random)) {
+            settings.nextSlide(it.changeAtMillis, it, random)
+        }.take(40).map { it.remaining.first() }.toList()
+        val rounds = slides.chunked(settings.photos.size)
+        assertTrue(rounds.distinct().size > 1)
+        assertTrue(rounds.all { it.sorted() == settings.photos.indices.toList() })
+        assertTrue(slides.zipWithNext().none { (a, b) -> a == b })
     }
 }

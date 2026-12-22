@@ -7,6 +7,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.random.Random
 
 const val MaxPhotos = 30
 const val MaxMemoLength = 160
@@ -19,6 +20,7 @@ enum class ClockMode {
     fun uses24Hour(system24Hour: Boolean) = this == TwentyFour || (this == System && system24Hour)
 }
 enum class Interval(val seconds: Int) { TenSeconds(10), ThirtySeconds(30), Minute(60), FiveMinutes(300) }
+enum class SlideOrder { Ordered, Random }
 enum class ScreenOnMode { Charging, System }
 
 data class BoardSettings(
@@ -27,8 +29,10 @@ data class BoardSettings(
     val clockMode: ClockMode = ClockMode.System,
     val showDate: Boolean = true,
     val showMemo: Boolean = true,
+    val showMusic: Boolean = false,
     val memo: String = "",
     val interval: Interval = Interval.ThirtySeconds,
+    val slideOrder: SlideOrder = SlideOrder.Ordered,
     val photos: List<String> = emptyList(),
     val city: City? = null,
     val fahrenheit: Boolean = Locale.getDefault().country == "US",
@@ -117,15 +121,17 @@ fun timerText(seconds: Int, locale: Locale): String {
     else String.format(locale, "%02d:%02d", minutes, remainder)
 }
 
-fun slideshow(photos: List<String>, interval: Interval) = flow {
-    if (photos.size < 2) {
-        emit(photos.firstOrNull())
-    } else {
-        while (true) {
-            for (photo in photos) {
-                emit(photo)
-                delay(interval.seconds * 1_000L)
-            }
+// Save only the remaining indices and deadline, not a second copy of the photo URIs.
+internal data class Slide(val remaining: List<Int>, val changeAtMillis: Long) : Serializable
+
+internal fun BoardSettings.nextSlide(now: Long, previous: Slide? = null, random: Random = Random.Default): Slide {
+    val remaining = when {
+        previous != null && previous.remaining.size > 1 -> previous.remaining.drop(1)
+        slideOrder == SlideOrder.Ordered -> photos.indices.toList()
+        else -> photos.indices.toMutableList().apply {
+            shuffle(random)
+            if (size > 1 && first() == previous?.remaining?.last()) add(removeAt(0))
         }
     }
+    return Slide(remaining, now + interval.seconds * 1_000L)
 }

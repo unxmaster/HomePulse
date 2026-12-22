@@ -64,12 +64,12 @@ class BoardRepositoryTest {
     fun `reopening restores settings hidden memo and ordered photo choices`() = runTest {
         val expected = BoardSettings(
             Palette.Ember, Position.Right, ClockMode.TwentyFour, showDate = false, showMemo = false,
-            memo = "Water plants\nbefore dinner", interval = Interval.FiveMinutes,
+            memo = "Water plants\nbefore dinner", interval = Interval.FiveMinutes, slideOrder = SlideOrder.Random,
             photos = listOf("content://photos/z", "content://photos/a"),
             city = City("Portland, Oregon, US", 45.52, -122.67),
             fahrenheit = !BoardSettings().fahrenheit,
             showWeather = false, locationExplained = true, showCalendar = false, calendarRequested = true,
-            screenOnMode = ScreenOnMode.System,
+            screenOnMode = ScreenOnMode.System, showMusic = true,
         )
         openBoard {
             addPhotos(expected.photos)

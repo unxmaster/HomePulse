@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -55,6 +57,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.IOException
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
 import com.unxmaster.homepulse.BoardSize as Dimens
@@ -68,7 +71,8 @@ private fun condition(code: Int, daytime: Boolean = true) = when (code) {
     3 -> R.string.overcast
     45, 48 -> R.string.fog
     51, 53, 55 -> R.string.drizzle
-    56, 57, 66, 67 -> R.string.freezing_rain
+    56, 57 -> R.string.freezing_drizzle
+    66, 67 -> R.string.freezing_rain
     61, 63, 65 -> R.string.rain
     71, 73, 75, 77, 85, 86 -> R.string.snow
     80, 81, 82 -> R.string.showers
@@ -135,14 +139,31 @@ fun WeatherReadout(
                 color = colors.onSurface, maxLines = if (setup) 2 else 1, overflow = TextOverflow.Ellipsis,
             )
             if (!setup) {
-                Text(
-                    city?.name ?: stringResource(R.string.nearby),
-                    style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
-                    color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.small), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        city?.name ?: current?.locationName ?: stringResource(R.string.current_location),
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = (if (compact) type.bodyMedium else type.bodyLarge).copy(shadow = shadow),
+                        color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (current != null) RefreshLabel(current.refresh, shadow)
+                }
             }
         }
     }
+}
+
+@Composable
+private fun RefreshLabel(refresh: Weather.Refresh, shadow: Shadow? = null) {
+    val label = when (refresh) {
+        Weather.Refresh.Idle -> return
+        Weather.Refresh.Updating -> R.string.weather_refreshing
+        Weather.Refresh.Stale -> R.string.weather_stale
+    }
+    Text(
+        stringResource(label), style = MaterialTheme.typography.labelSmall.copy(shadow = shadow),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+    )
 }
 
 @Composable
@@ -160,11 +181,16 @@ fun ForecastDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(settings.city?.label ?: stringResource(R.string.current_location)) },
+        title = {
+            val local = (weather as? Weather.Current)?.takeIf { it.city == null }?.locationName
+            Text(settings.city?.label ?: local ?: stringResource(R.string.current_location))
+        },
         text = { ForecastContent(settings, weather, load) },
         confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.done)) } },
     )
 }
+
+private data class ForecastSnapshot(val window: LocalDateTime, val entries: List<ForecastEntry>)
 
 @Composable
 internal fun ForecastContent(
@@ -173,29 +199,32 @@ internal fun ForecastContent(
     load: suspend (Coordinates, ForecastPeriod) -> List<ForecastEntry>,
 ) {
     val current = (weather as? Weather.Current)?.takeIf { it.city == settings.city }
-    val (period, selectPeriod) = rememberSaveable { mutableStateOf(ForecastPeriod.Daily) }
+    val (period, selectPeriod) = rememberSaveable { mutableStateOf(ForecastPeriod.Hourly) }
     if (current == null) {
         val message = when (weather) {
             Weather.Loading -> R.string.weather_loading
             Weather.QuotaExceeded -> R.string.weather_quota
             else -> R.string.weather_unavailable
         }
-        Text(stringResource(message))
+        Text(stringResource(message), style = MaterialTheme.typography.detailBody)
         return
     }
     val window by remember(current.zone) { forecastWindows(current.zone) }.collectAsStateWithLifecycle(null)
-    val forecasts = remember(current.coordinates, window) { mutableStateMapOf<ForecastPeriod, List<ForecastEntry>>() }
+    val forecasts = remember(current.coordinates) { mutableStateMapOf<ForecastPeriod, ForecastSnapshot>() }
+    val snapshot = forecasts[period]
     var failed by remember(current.coordinates, window, period) { mutableStateOf(false) }
     LaunchedEffect(current.coordinates, window, period, failed) {
-        if (window == null || failed || period in forecasts) return@LaunchedEffect
+        val start = window ?: return@LaunchedEffect
+        if (failed || snapshot?.window == start) return@LaunchedEffect
         try {
-            forecasts[period] = load(current.coordinates, period)
+            forecasts[period] = ForecastSnapshot(start, load(current.coordinates, period))
         } catch (_: IOException) {
             failed = true
         }
     }
     ForecastPanel(
-        current, settings, period, forecasts[period], failed,
+        current, settings, period, snapshot?.entries, failed,
+        refreshing = !failed && snapshot != null && snapshot.window != window,
         today = window?.toLocalDate()?.takeIf { current.zone != null },
         onSelect = selectPeriod, onRetry = { failed = false },
     )
@@ -211,7 +240,9 @@ private fun ForecastPanel(
     today: LocalDate?,
     onSelect: (ForecastPeriod) -> Unit,
     onRetry: () -> Unit,
-) {
+    refreshing: Boolean = false,
+) = ProvideTextStyle(MaterialTheme.typography.detailBody) {
+    val labelStyle = MaterialTheme.typography.detailBody.copy(fontWeight = FontWeight.Medium)
     Column(
         Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(Dimens.gap),
@@ -227,22 +258,25 @@ private fun ForecastPanel(
                     selected = option == period, onClick = { onSelect(option) },
                     selectedContentColor = MaterialTheme.colorScheme.primary,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    text = { Text(stringResource(label)) },
+                    text = { Text(stringResource(label), style = labelStyle) },
                 )
             }
         }
-        Text(
-            stringResource(if (period == ForecastPeriod.Daily) R.string.daily_forecast else R.string.hourly_forecast),
-            style = MaterialTheme.typography.labelLarge,
-        )
+        RefreshLabel(if (refreshing) Weather.Refresh.Updating else current.refresh)
+        if (failed && entries != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.forecast_update_failed), style = MaterialTheme.typography.bodySmall)
+                TextButton(onRetry) { Text(stringResource(R.string.retry)) }
+            }
+        }
         Box(Modifier.fillMaxWidth().height(Dimens.forecastHeight)) {
             when {
+                entries != null -> key(period) { ForecastRows(entries, settings, today) }
                 failed -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.forecast_unavailable))
                     TextButton(onRetry) { Text(stringResource(R.string.retry)) }
                 }
-                entries == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                else -> key(period) { ForecastRows(entries, settings, today) }
+                else -> LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
     }
@@ -261,7 +295,7 @@ private fun CurrentConditions(current: Weather.Current, fahrenheit: Boolean) {
             modifier = Modifier.size(Dimens.brand), tint = accent,
         )
         Text(temperature(current.celsius, fahrenheit), style = type.headlineLarge, color = accent)
-        Text(stringResource(condition(current.code, current.daytime)), style = type.titleMedium)
+        Text(stringResource(condition(current.code, current.daytime)), fontWeight = FontWeight.Medium)
     }
     val details = current.details
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
@@ -276,6 +310,36 @@ private fun CurrentConditions(current: Weather.Current, fahrenheit: Boolean) {
 }
 
 @Composable
+private fun forecastCondition(entry: ForecastEntry): String {
+    val daytime = entry !is ForecastHour || entry.daytime
+    val description = condition(entry.code, daytime)
+    val chance = entry.precipitationProbability ?: return stringResource(description)
+    // Open-Meteo supplies one probability. Estimate the type only for codes without one.
+    val type = when (description) {
+        R.string.rain, R.string.showers, R.string.snow, R.string.drizzle,
+        R.string.freezing_rain, R.string.freezing_drizzle -> description
+        else -> {
+            val temperature = when (entry) {
+                is ForecastHour -> entry.celsius
+                is ForecastDay -> (entry.low + entry.high) / 2
+            }
+            if (temperature <= 0) R.string.snow else R.string.rain
+        }
+    }
+    val name = stringResource(type).lowercase(LocalConfiguration.current.locales[0])
+    val probability = stringResource(R.string.forecast_chance, chance, name)
+    // A wet weather code describes the precipitation instead of the sky.
+    val sky = if (type != description) description else when (entry.cloudCover) {
+        null -> return probability
+        in 0..10 -> condition(0, daytime)
+        in 11..50 -> R.string.mostly_clear
+        in 51..80 -> R.string.partly_cloudy
+        else -> R.string.overcast
+    }
+    return stringResource(R.string.forecast_condition_chance, stringResource(sky), probability)
+}
+
+@Composable
 private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings, today: LocalDate?) {
     val locale = LocalConfiguration.current.locales[0]
     val system24Hour = DateFormat.is24HourFormat(LocalContext.current)
@@ -285,33 +349,36 @@ private fun ForecastRows(entries: List<ForecastEntry>, settings: BoardSettings, 
         verticalArrangement = Arrangement.spacedBy(Dimens.gap),
     ) {
         entries.forEach { entry ->
+            val label = when (entry) {
+                is ForecastDay -> {
+                    if (entry.date == today) stringResource(R.string.today)
+                    else entry.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+                }
+                is ForecastHour -> {
+                    val clock = entry.time.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
+                    listOfNotNull(clock.digits, clock.period).joinToString(" ")
+                }
+            }
             Row(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.small),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     painterResource(weatherIcon(entry.code, entry !is ForecastHour || entry.daytime)),
-                    contentDescription = if (entry is ForecastDay) stringResource(condition(entry.code)) else null,
-                    modifier = Modifier.size(Dimens.icon), tint = colors.primary,
+                    contentDescription = null, modifier = Modifier.size(Dimens.icon), tint = colors.primary,
                 )
-                when (entry) {
-                    is ForecastDay -> {
-                        Text(
-                            if (entry.date == today) stringResource(R.string.today)
-                            else entry.date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale),
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(temperature(entry.high, settings.fahrenheit), fontWeight = FontWeight.Medium)
-                        Text(temperature(entry.low, settings.fahrenheit), color = colors.onSurfaceVariant)
-                    }
-                    is ForecastHour -> {
-                        val clock = entry.time.toLocalTime().clockText(settings.clockMode, system24Hour, locale)
-                        Text(listOfNotNull(clock.digits, clock.period).joinToString(" "), Modifier.weight(1f))
-                        Text(
-                            stringResource(condition(entry.code, entry.daytime)), Modifier.weight(1f),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,
-                        )
-                        Text(temperature(entry.celsius, settings.fahrenheit), fontWeight = FontWeight.Medium)
+                Text(label, Modifier.weight(1f))
+                Text(forecastCondition(entry), Modifier.weight(2f), color = colors.onSurfaceVariant)
+                FlowRow(
+                    Modifier.weight(if (entry is ForecastDay) 1.5f else 1f),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.small, Alignment.End),
+                ) {
+                    when (entry) {
+                        is ForecastDay -> {
+                            Text(temperature(entry.high, settings.fahrenheit), fontWeight = FontWeight.Medium)
+                            Text(temperature(entry.low, settings.fahrenheit), color = colors.onSurfaceVariant)
+                        }
+                        is ForecastHour -> Text(temperature(entry.celsius, settings.fahrenheit), fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -337,11 +404,11 @@ private fun ForecastPreview(period: ForecastPeriod) {
     )
     val entries = when (period) {
         ForecastPeriod.Daily -> List(7) {
-            ForecastDay(date.plusDays(it.toLong()), if (it in 2..4) cloudy else clear, 2.0 + it, 8.0 + it)
+            ForecastDay(date.plusDays(it.toLong()), if (it in 2..4) cloudy else clear, 2.0 + it, 8.0 + it, it * 10)
         }
         ForecastPeriod.Hourly -> List(24) {
             val time = date.atTime(21, 0).plusHours(it.toLong())
-            ForecastHour(time, if (it < 3) clear else cloudy, 7.0 - it.coerceAtMost(4), time.hour in 8..16)
+            ForecastHour(time, if (it < 3) clear else cloudy, 7.0 - it.coerceAtMost(4), time.hour in 8..16, it * 3)
         }
     }
     HomePulseTheme {

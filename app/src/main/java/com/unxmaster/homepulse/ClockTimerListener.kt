@@ -1,9 +1,12 @@
 package com.unxmaster.homepulse
 
 import android.app.Notification
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.os.Process
 import android.os.SystemClock
+import android.provider.AlarmClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -25,14 +28,28 @@ class ClockTimerListener : NotificationListenerService() {
     }
 
     private var subscription: Job? = null
+    private var clockPackages: Set<String> = emptySet()
 
     override fun onListenerConnected() {
         subscription?.cancel()
         subscription = CoroutineScope(Dispatchers.Main.immediate).launch {
             watch.collect { current ->
+                clockPackages = when {
+                    current == null -> emptySet()
+                    current.target != null -> setOf(current.target.packageName)
+                    else -> packageManager.queryIntentActivities(
+                        Intent(AlarmClock.ACTION_SET_TIMER), PackageManager.MATCH_DEFAULT_ONLY,
+                    ).mapTo(mutableSetOf()) { it.activityInfo.packageName }
+                }
                 if (current != null) {
                     try {
-                        activeNotifications.forEach { onNotificationPosted(it) }
+                        val active = activeNotifications
+                        if (active == null) {
+                            current.disconnected()
+                            return@collect
+                        }
+                        active.forEach { onNotificationPosted(it) }
+                        current.snapshot(active.mapTo(mutableSetOf()) { it.key }, SystemClock.elapsedRealtime())
                     } catch (error: SecurityException) {
                         Log.w("HomePulse", "Clock notification access was revoked", error)
                         current.disconnected()
@@ -50,9 +67,10 @@ class ClockTimerListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val current = watch.value ?: return
-        if (sbn.user != Process.myUserHandle() || sbn.packageName != current.target.packageName) return
+        if (sbn.user != Process.myUserHandle() || sbn.packageName !in clockPackages) return
 
         val notification = sbn.notification
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = notification.extras
         val fields = listOfNotNull(
             extras.getCharSequence(Notification.EXTRA_TITLE),
@@ -68,16 +86,21 @@ class ClockTimerListener : NotificationListenerService() {
         } else {
             notification.customDeadline(sbn.packageName, fields)
         }
+        // A stopwatch can also have a Pause action and a time, but does not count down.
+        if (current.target == null && deadline == null &&
+            !notification.channelId.orEmpty().contains("timer", true) && fields.none { it.contains("timer", true) }
+        ) return
         current.posted(
-            sbn.key, fields, notification.actions.orEmpty().map { it.title.toString() },
+            sbn.packageName, sbn.key, fields, notification.actions.orEmpty().map { it.title.toString() },
             deadline, sbn.postTime + offset,
         )
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap, reason: Int) {
         val current = watch.value ?: return
-        if (sbn.user != Process.myUserHandle() || sbn.packageName != current.target.packageName) return
-        val cancelledByClock = reason == REASON_APP_CANCEL || reason == REASON_APP_CANCEL_ALL
+        if (sbn.user != Process.myUserHandle() || sbn.packageName !in clockPackages) return
+        val cancelledByClock = reason == REASON_APP_CANCEL || reason == REASON_APP_CANCEL_ALL ||
+            reason == REASON_CANCEL || reason == REASON_CANCEL_ALL
         current.removed(sbn.key, cancelledByClock, SystemClock.elapsedRealtime())
     }
 

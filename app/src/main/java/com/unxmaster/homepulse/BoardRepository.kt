@@ -87,8 +87,10 @@ class BoardRepository(
     private val clockMode = stringPreferencesKey("clock_mode")
     private val showDate = booleanPreferencesKey("show_date")
     private val showMemo = booleanPreferencesKey("show_memo")
+    private val showMusic = booleanPreferencesKey("show_music")
     private val memo = stringPreferencesKey("memo")
     private val interval = stringPreferencesKey("interval")
+    private val slideOrder = stringPreferencesKey("slide_order")
     private val photos = stringPreferencesKey("photos")
     private val city = stringPreferencesKey("city")
     private val latitude = doublePreferencesKey("latitude")
@@ -119,8 +121,10 @@ class BoardRepository(
             clockMode = this[clockMode]?.let(ClockMode::valueOf) ?: defaults.clockMode,
             showDate = this[showDate] ?: defaults.showDate,
             showMemo = this[showMemo] ?: defaults.showMemo,
+            showMusic = this[showMusic] ?: defaults.showMusic,
             memo = this[memo].orEmpty(),
             interval = this[interval]?.let(Interval::valueOf) ?: defaults.interval,
+            slideOrder = this[slideOrder]?.let(SlideOrder::valueOf) ?: defaults.slideOrder,
             photos = this[photos].orEmpty().lines().filter(String::isNotEmpty),
             city = this[city]?.let { label ->
                 City(
@@ -156,8 +160,10 @@ class BoardRepository(
             prefs[clockMode] = next.clockMode.name
             prefs[showDate] = next.showDate
             prefs[showMemo] = next.showMemo
+            prefs[showMusic] = next.showMusic
             prefs[memo] = next.memo
             prefs[interval] = next.interval.name
+            prefs[slideOrder] = next.slideOrder.name
             prefs[fahrenheit] = next.fahrenheit
             prefs[showWeather] = next.showWeather
             prefs[locationExplained] = next.locationExplained

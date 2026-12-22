@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -82,11 +84,14 @@ fun CustomizeDialog(
     onClear: () -> Unit,
     onChooseCity: () -> Unit,
     onUseCurrentLocation: (() -> Unit)?,
+    onScreenSaver: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.padding(Dimens.regular)) {
-            CustomizePanel(settings, agenda, onChange, onPick, onClear, onChooseCity, onUseCurrentLocation, onDismiss)
+            CustomizePanel(
+                settings, agenda, onChange, onPick, onClear, onChooseCity, onUseCurrentLocation, onScreenSaver, onDismiss,
+            )
         }
     }
 }
@@ -100,6 +105,7 @@ private fun CustomizePanel(
     onClear: () -> Unit,
     onChooseCity: () -> Unit,
     onUseCurrentLocation: (() -> Unit)?,
+    onScreenSaver: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Surface(
@@ -145,6 +151,33 @@ private fun CustomizePanel(
                             },
                         ),
                     )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
+                    Options(R.string.keep_board_on, ScreenOnMode.entries, settings.screenOnMode, { value ->
+                        onChange { it.copy(screenOnMode = value) }
+                    }) { mode ->
+                        OptionLabel(
+                            stringResource(
+                                when (mode) {
+                                    ScreenOnMode.Always -> R.string.always_on
+                                    ScreenOnMode.Charging -> R.string.charging_only
+                                    ScreenOnMode.System -> R.string.system_timeout
+                                },
+                            ),
+                        )
+                    }
+                    Text(
+                        stringResource(
+                            when (settings.screenOnMode) {
+                                ScreenOnMode.Always -> R.string.always_on_hint
+                                ScreenOnMode.Charging -> R.string.charging_only_hint
+                                ScreenOnMode.System -> R.string.system_timeout_hint
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onScreenSaver) { Text(stringResource(R.string.screen_saver_setup)) }
                 }
                 Column {
                     Toggle(R.string.show_date, settings.showDate) { show -> onChange { it.copy(showDate = show) } }
@@ -306,7 +339,10 @@ private fun <T> Options(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.small)) {
         SectionTitle(title)
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Dimens.small)) {
+        Row(
+            Modifier.selectableGroup().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.small),
+        ) {
             items.forEach { option ->
                 val selected = option == current
                 val colors = MaterialTheme.colorScheme
@@ -319,7 +355,7 @@ private fun <T> Options(
                 ) {
                     Column(
                         Modifier.selectable(selected, role = Role.RadioButton, onClick = { onSelect(option) })
-                            .heightIn(min = Dimens.touch),
+                            .fillMaxHeight().heightIn(min = Dimens.touch),
                         verticalArrangement = Arrangement.Center,
                     ) {
                         content(option)
@@ -333,7 +369,7 @@ private fun <T> Options(
 @Composable
 private fun OptionLabel(text: String) {
     Text(
-        text, modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.small),
+        text, modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.tiny, vertical = Dimens.small),
         textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
     )
 }
@@ -363,11 +399,11 @@ fun CustomizePreview() {
             CalendarSource("3", "Holidays", ""),
         ),
     )
-    HomePulseTheme { CustomizePanel(settings, agenda, {}, {}, {}, {}, {}, {}) }
+    HomePulseTheme { CustomizePanel(settings, agenda, {}, {}, {}, {}, {}, {}, {}) }
 }
 
 @Preview(name = "Calendar off", widthDp = 500, heightDp = 800)
 @Composable
 fun CalendarOffPreview() {
-    HomePulseTheme { CustomizePanel(BoardSettings(showCalendar = false), null, {}, {}, {}, {}, null, {}) }
+    HomePulseTheme { CustomizePanel(BoardSettings(showCalendar = false), null, {}, {}, {}, {}, null, {}, {}) }
 }

@@ -15,6 +15,14 @@ import java.util.Locale
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoardSettingsTest {
     @Test
+    fun `board stays awake on battery by default and honors charging and system timeout modes`() {
+        val powerChanges = listOf(false, true, false)
+        assertEquals(listOf(true, true, true), powerChanges.map(BoardSettings().screenOnMode::keepAwake))
+        assertEquals(listOf(false, true, false), powerChanges.map(ScreenOnMode.Charging::keepAwake))
+        assertEquals(listOf(false, false, false), powerChanges.map(ScreenOnMode.System::keepAwake))
+    }
+
+    @Test
     fun `clock follows system preference unless explicitly overridden`() {
         val midnight = LocalTime.MIDNIGHT
         assertEquals(ClockText("00:00", null), midnight.clockText(ClockMode.System, true, Locale.US))

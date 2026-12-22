@@ -96,6 +96,16 @@ private fun Context.openWeatherApp() =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         tryLaunch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_WEATHER))
 
+private fun Context.openScreenSaverSettings() {
+    if (tryLaunch(Intent(Settings.ACTION_DREAM_SETTINGS))) return
+    val message = if (tryLaunch(Intent(Settings.ACTION_DISPLAY_SETTINGS))) {
+        R.string.screen_saver_display_settings
+    } else {
+        R.string.screen_saver_unavailable
+    }
+    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+}
+
 private fun Context.startTimer(seconds: Int): BoardTimer {
     val label = getString(R.string.clock_timer_label, UUID.randomUUID().toString().take(6))
     val intent = Intent(AlarmClock.ACTION_SET_TIMER)
@@ -271,6 +281,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onUseCurrentLocation = if (settings.city != null || weather == Weather.PermissionRequired) {
                         ::useCurrentLocation
                     } else null,
+                    onScreenSaver = context::openScreenSaverSettings,
                     onDismiss = { editor = null },
                 )
                 Editor.Memo -> MemoDialog(
@@ -294,7 +305,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
                     onDismiss = { editor = null },
                 )
                 null -> if (error == null && !choosingCity && prompt == null && !showingForecast && selectedEvent == null) {
-                    KeepAwakeWhileCharging()
+                    KeepBoardAwake(settings.screenOnMode)
                 }
             }
             if (agenda is Agenda.Upcoming && selectedEvent != null) {
@@ -352,22 +363,27 @@ private fun HomePulse(viewModel: BoardViewModel) {
 }
 
 @Composable
-private fun KeepAwakeWhileCharging() {
+private fun KeepBoardAwake(mode: ScreenOnMode) {
     val view = LocalView.current
-    LifecycleResumeEffect(view) {
+    LifecycleResumeEffect(view, mode) {
         val context = view.context
-        val battery = context.getSystemService(BatteryManager::class.java)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                view.keepScreenOn = battery.isCharging
+        val battery = if (mode == ScreenOnMode.Charging) context.getSystemService(BatteryManager::class.java) else null
+        fun update() {
+            view.keepScreenOn = mode.keepAwake(battery?.isCharging == true)
+        }
+        val receiver = battery?.let {
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = update()
             }
         }
-        ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        view.keepScreenOn = battery.isCharging
+        if (receiver != null) {
+            ContextCompat.registerReceiver(
+                context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+        update()
         onPauseOrDispose {
-            context.unregisterReceiver(receiver)
+            if (receiver != null) context.unregisterReceiver(receiver)
             view.keepScreenOn = false
         }
     }

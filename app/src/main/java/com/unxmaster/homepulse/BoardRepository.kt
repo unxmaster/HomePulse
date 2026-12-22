@@ -95,6 +95,7 @@ class BoardRepository(
     private val showCalendar = booleanPreferencesKey("show_calendar")
     private val calendarRequested = booleanPreferencesKey("calendar_requested")
     private val calendarIds = stringSetPreferencesKey("calendar_ids")
+    private val screenOnMode = stringPreferencesKey("screen_on_mode")
 
     private fun Preferences.read(): BoardSettings {
         val defaults = BoardSettings()
@@ -120,6 +121,7 @@ class BoardRepository(
             showCalendar = this[showCalendar] ?: defaults.showCalendar,
             calendarRequested = this[calendarRequested] ?: defaults.calendarRequested,
             calendarIds = this[calendarIds],
+            screenOnMode = this[screenOnMode]?.let(ScreenOnMode::valueOf) ?: defaults.screenOnMode,
         )
     }
 
@@ -140,6 +142,7 @@ class BoardRepository(
             prefs[locationExplained] = next.locationExplained
             prefs[showCalendar] = next.showCalendar
             prefs[calendarRequested] = next.calendarRequested
+            prefs[screenOnMode] = next.screenOnMode.name
             if (next.calendarIds == null) prefs.remove(calendarIds) else prefs[calendarIds] = next.calendarIds
             if (next.city == null) {
                 prefs.remove(city)

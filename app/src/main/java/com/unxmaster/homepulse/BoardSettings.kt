@@ -15,6 +15,11 @@ enum class Palette { Twilight, Lagoon, Ember }
 enum class Position { Left, Center, Right }
 enum class ClockMode { System, Twelve, TwentyFour }
 enum class Interval(val seconds: Int) { TenSeconds(10), ThirtySeconds(30), Minute(60), FiveMinutes(300) }
+enum class ScreenOnMode {
+    Always, Charging, System;
+
+    fun keepAwake(charging: Boolean) = this == Always || (this == Charging && charging)
+}
 
 data class BoardSettings(
     val palette: Palette = Palette.Twilight,
@@ -33,6 +38,7 @@ data class BoardSettings(
     val calendarRequested: Boolean = false,
     // Null follows all visible calendars, while an empty set explicitly selects none.
     val calendarIds: Set<String>? = null,
+    val screenOnMode: ScreenOnMode = ScreenOnMode.Always,
 )
 
 data class ClockText(val digits: String, val period: String?)

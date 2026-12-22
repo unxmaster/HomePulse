@@ -6,6 +6,16 @@
     <string name="lagoon">Lagoon</string>
     <string name="ember">Ember</string>
     <string name="clock_format">Clock format</string>
+    <string name="keep_board_on">Keep board on</string>
+    <string name="always_on">Always</string>
+    <string name="charging_only">Charging only</string>
+    <string name="system_timeout">System timeout</string>
+    <string name="always_on_hint">The board stays awake even on battery. Leave the app to let the screen saver start.</string>
+    <string name="charging_only_hint">The board stays awake while charging. Leave the app to let the screen saver start.</string>
+    <string name="system_timeout_hint">Android can start the screen saver when the board times out.</string>
+    <string name="screen_saver_setup">Set up screen saver</string>
+    <string name="screen_saver_display_settings">Look for Screen saver in Display settings and select HomePulse.</string>
+    <string name="screen_saver_unavailable">Couldn’t open screen saver settings. Search Android Settings for Screen saver.</string>
     <string name="set_timer">Set timer</string>
     <string name="timer_hours">Hours</string>
     <string name="timer_minutes">Minutes</string>

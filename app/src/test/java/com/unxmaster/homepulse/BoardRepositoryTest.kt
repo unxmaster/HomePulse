@@ -66,6 +66,7 @@ class BoardRepositoryTest {
             city = City("Portland, Oregon, US", 45.52, -122.67),
             fahrenheit = !BoardSettings().fahrenheit,
             showWeather = false, locationExplained = true, showCalendar = false, calendarRequested = true,
+            screenOnMode = ScreenOnMode.Charging,
         )
         openBoard {
             replacePhotos(expected.photos)

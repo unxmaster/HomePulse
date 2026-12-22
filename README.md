@@ -24,8 +24,9 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 - Allow Android’s calendar permission to see ongoing and upcoming events for today and the next six days. **Customize → Calendars** lets you choose one or more visible device calendars. All are included by default. HomePulse saves only the selected calendar IDs, not their contents. The board shows titles, dates and times. Tap an event to see its full details in larger text, including the calendar name, location and notes when available.
 - Timed events follow the device time zone and board clock format; all-day events retain their calendar dates. Turn off **Customize → Show upcoming events** to hide the agenda and stop reads. If you declined access, enable Calendar in **Android Settings → Apps → HomePulse → Permissions**. HomePulse never writes, saves or sends calendar entries or shows them on the screen saver.
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
+- Swipe from the edge to reveal Android's system bars.
 
-Only the foreground board keeps the display awake while charging. Opening an editor, leaving the app or disconnecting power restores normal timeout behavior. Swipe from the edge to reveal Android's system bars.
+**Customize → Keep board on** defaults to **Always**, even on battery. Choose **Charging only** to let the board time out when unplugged, or **System timeout** to follow Android’s normal timeout even while charging. Opening a dialog or leaving HomePulse restores the normal timeout. For extended use, plug in the device and lower the brightness to reduce battery drain and the risk of screen burn-in.
 
 ## Optional Clock sync
 
@@ -45,7 +46,9 @@ Current, daily and hourly requests use [Open-Meteo](https://open-meteo.com/) wit
 
 ## Optional screen saver
 
-On supported devices, search Android Settings for **Screen saver**, select **HomePulse** and choose when Android should start it. Leave the app and allow the screen to time out. The screen saver shows the same photos and visible memo without editing controls, so choose content suitable for anyone nearby. It uses the saved city or, when permitted, an Android location fix no more than 30 minutes old. It never prompts or requests a new fix and hides unavailable weather. HomePulse never launches itself on power connection or dismisses the lock screen.
+Tap **Customize → Set up screen saver**. In Android Settings, enable the screen saver, select **HomePulse** and choose when to start it (usually while charging or docked). Go to the Home screen or choose **System timeout** in HomePulse, then let the display time out naturally. Pressing the power button locks the device instead. Tap the screen to dismiss the saver.
+
+The screen saver shows the same photos and visible memo without editing controls, so choose content suitable for anyone nearby. It uses the saved city or, when permitted, an Android location fix no more than 30 minutes old. It never prompts or requests a new fix and hides unavailable weather. HomePulse never launches itself on power connection or dismisses the lock screen.
 
 ## Scope and limitations
 

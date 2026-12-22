@@ -34,7 +34,7 @@ class BoardDreamService : DreamService(), SavedStateRegistryOwner, ViewModelStor
         super.onAttachedToWindow()
         isInteractive = false
         isFullscreen = true
-        isScreenBright = false
+        isScreenBright = true
         window.decorView.apply {
             setViewTreeLifecycleOwner(this@BoardDreamService)
             setViewTreeViewModelStoreOwner(this@BoardDreamService)

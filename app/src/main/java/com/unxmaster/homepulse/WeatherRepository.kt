@@ -174,9 +174,9 @@ class WeatherRepository(
         }
     }
 
-    private suspend fun <T> request(url: String, parse: (JSONObject) -> T): T {
+    private suspend fun <T> request(url: String, parse: (JSONObject) -> T): T = withContext(Dispatchers.IO) {
         try {
-            return parse(JSONObject(fetch(url)))
+            parse(JSONObject(fetch(url)))
         } catch (error: JSONException) {
             throw IOException("Invalid Open-Meteo response", error)
         } catch (error: DateTimeException) {
@@ -193,9 +193,9 @@ class WeatherRepository(
     }
 }
 
-private suspend fun download(url: String) = withContext(Dispatchers.IO) {
+private fun download(url: String): String {
     val connection = URL(url).openConnection() as HttpURLConnection
-    try {
+    return try {
         connection.connectTimeout = 8_000
         connection.readTimeout = 8_000
         connection.instanceFollowRedirects = false

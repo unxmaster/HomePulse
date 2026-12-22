@@ -63,6 +63,8 @@ The screen saver shows the same photos and visible memo without editing controls
 
 ## Scope and limitations
 
-The single Kotlin/Compose module uses a ViewModel, lifecycle-aware Flow collection and Preferences DataStore. Settings, memo and photo references are saved locally. Photos are not copied: if an original is removed or its provider revokes access, the board falls back to the scene for that slide. Remove the unavailable thumbnail and add the photo again to restore access. Screen saver availability and activation rules depend on the device.
+The single Kotlin/Compose module uses a ViewModel, lifecycle-aware Flow collection and Preferences DataStore. Settings, memo and photo references are saved locally. Thumbnails load as they scroll into view. The board caches full-screen slides only when the estimated slideshow fits the image cache; larger slideshows load one photo at a time from the originals.
+
+Photos are not copied: if an original is removed or its provider revokes access, the board falls back to the scene for that slide. Remove the unavailable thumbnail and add the photo again to restore access. Screen saver availability and activation rules depend on the device.
 
 Open-Meteo receives submitted city searches and either the selected city's coordinates or, with permission, approximate device coordinates. HomePulse saves the chosen city locally, not device fixes or forecasts. It requests neither precise nor background location. While visible, the board refreshes conditions every 15 minutes, retries transient failures after one minute and backs off for an hour on rate limits. The rest of the board works offline.

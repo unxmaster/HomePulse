@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
@@ -121,6 +122,24 @@ class DeviceCalendarTest {
         assertEquals(LocalDate.of(2026, 12, 27), train.lastDate(pacific))
         assertEquals(listOf("9:30 PM", "7:15 AM"), train.timeLabels(pacific, ClockMode.Twelve, true, Locale.US))
         assertEquals(listOf("21:30", "07:15"), train.timeLabels(pacific, ClockMode.TwentyFour, false, Locale.US))
+    }
+
+    @Test
+    fun `minute updates expire timed events without dropping all-day events or mutating the day snapshot`() {
+        val midnight = LocalDate.of(2026, 12, 21).atStartOfDay(pacific)
+        val allDay = CalendarEvent(
+            1, "Holiday", Instant.parse("2026-12-21T00:00:00Z"), Instant.parse("2026-12-22T00:00:00Z"), true,
+        )
+        val evening = CalendarEvent(
+            2, "Walk", midnight.plusHours(17).toInstant(), midnight.plusHours(18).toInstant(), false,
+        )
+        val ongoing = evening.copy(id = 3, begin = midnight.toInstant(), end = midnight.plusHours(20).toInstant())
+        val week = Agenda.Upcoming(upcomingEvents(listOf(evening, ongoing, allDay), midnight), pacific)
+
+        assertEquals(listOf(allDay, ongoing), week.remainingAt(evening.end).events)
+        assertEquals(listOf(allDay), week.remainingAt(ongoing.end).events)
+        assertSame(week, week.remainingAt(evening.end.minusSeconds(1)))
+        assertEquals(listOf(allDay, ongoing, evening), week.events)
     }
 
     @Test

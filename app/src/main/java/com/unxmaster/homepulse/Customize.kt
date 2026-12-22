@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onFirstVisible
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -357,14 +358,20 @@ internal fun PhotoChoices(
 @Composable
 private fun PhotoThumbnail(photo: String, number: Int, onRemove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    var load by remember(photo) { mutableStateOf(false) }
     var unavailable by remember(photo) { mutableStateOf(false) }
-    Box(Modifier.size(Dimens.photoThumbnail).clip(MaterialTheme.shapes.medium).background(colors.surfaceVariant)) {
-        AsyncImage(
-            model = photo, contentDescription = stringResource(R.string.photo_number, number),
-            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            onError = { unavailable = true },
-            onSuccess = { unavailable = false },
-        )
+    Box(
+        Modifier.size(Dimens.photoThumbnail).clip(MaterialTheme.shapes.medium).background(colors.surfaceVariant)
+            .onFirstVisible(minFractionVisible = 0f) { load = true },
+    ) {
+        if (load) {
+            AsyncImage(
+                model = photo, contentDescription = stringResource(R.string.photo_number, number),
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                onError = { unavailable = true },
+                onSuccess = { unavailable = false },
+            )
+        }
         if (unavailable) {
             Text(
                 stringResource(R.string.photo_unavailable),

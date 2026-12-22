@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
 import kotlin.math.sin
@@ -18,7 +19,7 @@ import kotlin.random.Random
 
 @Composable
 fun Landscape(scene: Scene, modifier: Modifier = Modifier, mirror: Boolean = false) {
-    Canvas(modifier) {
+    Canvas(modifier.graphicsLayer()) {
         scale(if (mirror) -1f else 1f, 1f) {
             val random = Random(42)
             val w = size.width

@@ -15,7 +15,13 @@ import android.provider.CalendarContract
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -32,6 +38,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import kotlinx.coroutines.CompletableDeferred
@@ -96,6 +103,38 @@ class BoardInteractionTest {
         ui.onNodeWithText("Clear").performClick()
         ui.onNodeWithText("Add photos").assertIsDisplayed()
         ui.onNodeWithContentDescription("Photo 1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a failed slide falls back to the scene until the next photo loads`() {
+        val available = "android.resource://${host.get().packageName}/${R.drawable.ic_sunset}"
+        val settings = BoardSettings(
+            photos = listOf("missing", available), interval = Interval.TenSeconds, showWeather = false,
+        )
+        host.get().setContent {
+            HomePulseTheme { LiveBoard(settings, Weather.Loading, previewActions) }
+        }
+        val warning = hasText("Photo unavailable")
+        ui.waitUntilExactlyOneExists(warning, 5_000)
+        ui.mainClock.advanceTimeBy(10_000)
+        ui.waitUntilDoesNotExist(warning, 5_000)
+        ui.mainClock.advanceTimeBy(10_000)
+        ui.waitUntilExactlyOneExists(warning, 5_000)
+    }
+
+    @Test
+    fun `offscreen slideshow thumbnails load when scrolled into view`() {
+        host.get().setContent {
+            HomePulseTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Spacer(Modifier.height(BoardSize.panel * 2))
+                    PhotoChoices(listOf("one"), {}, {}, {})
+                }
+            }
+        }
+        ui.onNodeWithContentDescription("Photo 1").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Remove slideshow photo 1").performScrollTo()
+        ui.onNodeWithContentDescription("Photo 1").assertIsDisplayed()
     }
 
     @Test

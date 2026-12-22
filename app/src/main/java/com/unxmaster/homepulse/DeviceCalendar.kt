@@ -78,6 +78,13 @@ internal fun upcomingEvents(events: List<CalendarEvent>, now: ZonedDateTime): Li
         .toList()
 }
 
+// The provider snapshot is ordered from local midnight. All-day events only expire at
+// a day boundary, when observeWeek replaces the snapshot. Keep it intact for clock changes.
+internal fun Agenda.Upcoming.remainingAt(now: Instant): Agenda.Upcoming {
+    if (events.none { !it.allDay && it.end <= now }) return this
+    return copy(events = events.filter { it.allDay || it.end > now })
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun observeWeek(
     changes: Flow<Unit>,
@@ -128,8 +135,7 @@ class DeviceCalendar(private val resolver: ContentResolver) {
     fun agenda(calendarIds: Flow<Set<String>?>): Flow<Agenda> {
         val week = observeWeek(changes(), calendarIds, ::readWeek)
         return combine(week, minuteTicks()) { snapshot, _ ->
-            if (snapshot !is Agenda.Upcoming) snapshot
-            else snapshot.copy(events = upcomingEvents(snapshot.events, ZonedDateTime.now(snapshot.zone)))
+            if (snapshot is Agenda.Upcoming) snapshot.remainingAt(Instant.now()) else snapshot
         }.flowOn(Dispatchers.IO)
     }
 
@@ -183,6 +189,6 @@ class DeviceCalendar(private val resolver: ContentResolver) {
                 }
             }
         } ?: return null
-        return Agenda.Upcoming(events, zone, calendars)
+        return Agenda.Upcoming(upcomingEvents(events, day.atStartOfDay(zone)), zone, calendars)
     }
 }

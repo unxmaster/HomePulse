@@ -1,10 +1,9 @@
 package com.unxmaster.homepulse
 
+import android.animation.ValueAnimator
 import android.os.SystemClock
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,10 +43,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,7 +64,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.BitmapImage
+import coil3.annotation.ExperimentalCoilApi
 import coil3.compose.AsyncImage
+import coil3.compose.preferEndFirstIntrinsicSize
+import coil3.compose.useExistingImageAsPlaceholder
+import coil3.imageLoader
+import coil3.memory.MemoryCache
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.transitionFactory
+import coil3.transition.CrossfadeTransition
+import coil3.transition.Transition
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -88,10 +103,67 @@ fun LiveBoard(
     agenda: Agenda? = null,
 ) {
     val now by remember { minuteTicks() }.collectAsStateWithLifecycle(LocalDateTime.now())
-    val photo by remember(settings.photos, settings.interval) {
-        slideshow(settings.photos, settings.interval)
-    }.collectAsStateWithLifecycle(settings.photos.firstOrNull())
-    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), photo, actions, weather, timer, agenda)
+    Board(settings, now, DateFormat.is24HourFormat(LocalContext.current), actions, weather, timer, agenda)
+}
+
+private fun slideKey(uri: String) = "slide:$uri"
+
+@OptIn(ExperimentalCoilApi::class)
+@Composable
+private fun PhotoBackground(
+    settings: BoardSettings,
+    onUnavailable: (Boolean) -> Unit,
+) {
+    val photos = settings.photos
+    // Null until a slide is loaded. Transparent images still need the illustrated backdrop.
+    var photoHasAlpha by remember { mutableStateOf<Boolean?>(null) }
+    if (photoHasAlpha != false) {
+        Landscape(settings.palette.scene, Modifier.fillMaxSize(), mirror = settings.position == Position.Right)
+    }
+    if (photos.isEmpty()) return
+    val uri = remember(photos, settings.interval) {
+        slideshow(photos, settings.interval)
+    }.collectAsStateWithLifecycle(photos.first()).value ?: return
+    val context = LocalContext.current
+    val size = LocalWindowInfo.current.containerSize
+    // A loop larger than the cache evicts each slide before it is used again.
+    val cache = context.imageLoader.memoryCache
+    val loopBytes = size.width.toLong() * size.height * 4 * photos.size
+    val cacheSlides = cache != null && loopBytes in 1L..cache.maxSize
+    if (cacheSlides) {
+        DisposableEffect(cache, photos) {
+            onDispose { photos.forEach { cache.remove(MemoryCache.Key(slideKey(it))) } }
+        }
+    }
+    val request = remember(context, uri, cacheSlides) {
+        ImageRequest.Builder(context)
+            .data(uri)
+            .memoryCachePolicy(if (cacheSlides) CachePolicy.ENABLED else CachePolicy.DISABLED)
+            .memoryCacheKey(if (cacheSlides) slideKey(uri) else null)
+            .useExistingImageAsPlaceholder(true)
+            .preferEndFirstIntrinsicSize(true)
+            .transitionFactory { target, result ->
+                // Coil normally skips the fade for cache hits.
+                if (photoHasAlpha != null && result is SuccessResult && ValueAnimator.areAnimatorsEnabled()) {
+                    CrossfadeTransition(target, result, 900)
+                } else {
+                    Transition.Factory.NONE.create(target, result)
+                }
+            }
+            .build()
+    }
+    AsyncImage(
+        model = request, contentDescription = null,
+        contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer(),
+        onSuccess = {
+            photoHasAlpha = (it.result.image as? BitmapImage)?.bitmap?.hasAlpha() ?: true
+            onUnavailable(false)
+        },
+        onError = {
+            photoHasAlpha = null
+            onUnavailable(true)
+        },
+    )
 }
 
 @Composable
@@ -99,7 +171,6 @@ private fun Board(
     settings: BoardSettings,
     now: LocalDateTime,
     system24Hour: Boolean,
-    photo: String?,
     actions: BoardActions,
     weather: Weather = Weather.Loading,
     timer: BoardTimer? = null,
@@ -107,19 +178,12 @@ private fun Board(
 ) {
     val scene = settings.palette.scene
     val right = settings.position == Position.Right
-    var unavailable by remember(photo) { mutableStateOf(false) }
+    var unavailable by remember(settings.photos) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(scene.night)) {
-        Landscape(scene, Modifier.fillMaxSize(), mirror = right)
-        if (photo != null) {
-            Crossfade(photo, animationSpec = tween(900), label = "Slideshow") { uri ->
-                AsyncImage(
-                    model = uri, contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-                    onError = { if (uri == photo) unavailable = true },
-                )
-            }
+        key(settings.photos) {
+            PhotoBackground(settings) { unavailable = it }
         }
-        val showingPhoto = photo != null && !unavailable
+        val showingPhoto = settings.photos.isNotEmpty() && !unavailable
         val shade = if (showingPhoto) Color.Black else scene.sky
         val strong = shade.copy(alpha = if (showingPhoto) 0.65f else 0.54f)
         val dim = shade.copy(alpha = if (showingPhoto) 0.46f else 0f)
@@ -420,7 +484,7 @@ private fun AgendaBoardPreview(position: Position, actions: BoardActions = previ
     HomePulseTheme {
         Board(
             BoardSettings(position = position, memo = "Pack the camera for tomorrow", fahrenheit = false),
-            LocalDateTime.of(2026, 12, 21, 18, 40), false, null, actions,
+            LocalDateTime.of(2026, 12, 21, 18, 40), false, actions,
             Weather.Current(null, Coordinates(34.05, -118.24), 17.8, 0, false),
             agenda = Agenda.Upcoming(events, zone),
         )
@@ -434,7 +498,7 @@ fun TimerBoardPreview() {
     HomePulseTheme {
         Board(
             BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
-            false, null, previewActions, Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
+            false, previewActions, Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
             timer = BoardTimer(5400, SystemClock.elapsedRealtime() - 1_077_000, ClockTarget("clock", "HomePulse")),
         )
     }
@@ -446,7 +510,7 @@ fun TabletPreview() {
     HomePulseTheme {
         Board(
             BoardSettings(fahrenheit = false), LocalDateTime.of(2026, 9, 21, 9, 41),
-            false, null, previewActions,
+            false, previewActions,
             Weather.Current(null, Coordinates(51.5, -0.12), 21.4, 2, true),
             agenda = Agenda.Upcoming(emptyList(), ZoneId.systemDefault()),
         )
@@ -462,7 +526,7 @@ fun PhonePreview() {
     )
     HomePulseTheme(settings.palette) {
         Board(
-            settings, LocalDateTime.of(2026, 9, 21, 18, 24), true, null,
+            settings, LocalDateTime.of(2026, 9, 21, 18, 24), true,
             previewActions,
             Weather.Current(city, Coordinates(city.latitude, city.longitude), 7.4, 61, false),
             agenda = Agenda.PermissionRequired,

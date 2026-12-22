@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -93,6 +94,7 @@ class BoardRepository(
     private val locationExplained = booleanPreferencesKey("location_explained")
     private val showCalendar = booleanPreferencesKey("show_calendar")
     private val calendarRequested = booleanPreferencesKey("calendar_requested")
+    private val calendarIds = stringSetPreferencesKey("calendar_ids")
 
     private fun Preferences.read(): BoardSettings {
         val defaults = BoardSettings()
@@ -117,6 +119,7 @@ class BoardRepository(
             locationExplained = this[locationExplained] ?: defaults.locationExplained,
             showCalendar = this[showCalendar] ?: defaults.showCalendar,
             calendarRequested = this[calendarRequested] ?: defaults.calendarRequested,
+            calendarIds = this[calendarIds],
         )
     }
 
@@ -137,6 +140,7 @@ class BoardRepository(
             prefs[locationExplained] = next.locationExplained
             prefs[showCalendar] = next.showCalendar
             prefs[calendarRequested] = next.calendarRequested
+            if (next.calendarIds == null) prefs.remove(calendarIds) else prefs[calendarIds] = next.calendarIds
             if (next.city == null) {
                 prefs.remove(city)
                 prefs.remove(latitude)

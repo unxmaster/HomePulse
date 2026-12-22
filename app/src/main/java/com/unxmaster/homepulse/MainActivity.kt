@@ -266,7 +266,7 @@ private fun HomePulse(viewModel: BoardViewModel) {
             )
             when (editor) {
                 Editor.Customize -> CustomizeDialog(
-                    settings, viewModel::update, pick, onClear = { viewModel.replacePhotos(emptyList()) },
+                    settings, agenda, viewModel::update, pick, onClear = { viewModel.replacePhotos(emptyList()) },
                     onChooseCity = chooseCity,
                     onUseCurrentLocation = if (settings.city != null || weather == Weather.PermissionRequired) {
                         ::useCurrentLocation

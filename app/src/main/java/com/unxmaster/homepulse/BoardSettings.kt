@@ -31,6 +31,8 @@ data class BoardSettings(
     val locationExplained: Boolean = false,
     val showCalendar: Boolean = true,
     val calendarRequested: Boolean = false,
+    // Null follows all visible calendars, while an empty set explicitly selects none.
+    val calendarIds: Set<String>? = null,
 )
 
 data class ClockText(val digits: String, val period: String?)

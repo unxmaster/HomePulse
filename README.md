@@ -16,11 +16,12 @@ On macOS or Linux, use `./gradlew` instead. The debug APK is `app\build\outputs\
 
 ## Use the board
 
-- Tap the **sliders icon** at the top right to customize the scene, clock position, time format, date and memo visibility. Changes save automatically.
+- Tap the **sliders icon** at the top right to customize the scene, time format, date, memo and upcoming events. Changes save automatically.
 - Tap the **clock**, then swipe up or down on the hours, minutes or seconds, or tap the arrows to adjust one step at a time. Choose a duration from one second to 24 hours and tap **Start**. HomePulse asks Android’s default Clock app to start a timer and shows a countdown at the top of the board. Clock handles the alert, even when HomePulse is in the background. If no compatible app can be opened, HomePulse tells you and shows a silent countdown instead.
 - Tap the countdown to manage the timer in **Clock**. Tap the main clock to **Hide countdown** or **Start another**. Neither stops the original timer in Clock. **Time’s up** dismisses only the board display.
-- Tap **Add memo** or an existing note to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
-- The **Upcoming** agenda appears by default on the right in landscape or just below the weather in portrait. Allow Android’s calendar permission when prompted to see ongoing and upcoming events from visible calendars for today and the next six days. The board shows only titles, dates and times. Tap an event to see its full details in larger text, including the calendar name, location and notes when available.
+- Tap **Add memo** or the full-width note at the bottom of the board to edit up to 160 characters. Save an empty note to clear it. Hiding a note preserves its text.
+- With **Show upcoming events** enabled, choose **Clock and events layout** in Customize. In landscape, put the clock on either side with events opposite, or center both with events below the clock. In portrait, events stay below the clock and weather.
+- Allow Android’s calendar permission to see ongoing and upcoming events for today and the next six days. **Customize → Calendars** lets you choose one or more visible device calendars. All are included by default. HomePulse saves only the selected calendar IDs, not their contents. The board shows titles, dates and times. Tap an event to see its full details in larger text, including the calendar name, location and notes when available.
 - Timed events follow the device time zone and board clock format; all-day events retain their calendar dates. Turn off **Customize → Show upcoming events** to hide the agenda and stop reads. If you declined access, enable Calendar in **Android Settings → Apps → HomePulse → Permissions**. HomePulse never writes, saves or sends calendar entries or shows them on the screen saver.
 - Under **Customize → Photos**, tap **Add photos** to choose up to 30 images using Android's picker. One image stays still. For multiple images, choose 10 seconds, 30 seconds, 1 minute or 5 minutes. **Replace** changes the selection; **Clear** returns to the illustrated scene without deleting originals.
 

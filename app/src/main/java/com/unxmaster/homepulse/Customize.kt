@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.time.ZoneId
 import com.unxmaster.homepulse.BoardSize as Dimens
 
 @Composable
@@ -54,6 +56,7 @@ fun MemoDialog(memo: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
         text = {
             OutlinedTextField(
                 draft, onValueChange = { if (it.length <= MaxMemoLength) draft = it },
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.memo_hint)) },
                 minLines = 2, maxLines = 5,
                 supportingText = {
@@ -73,6 +76,7 @@ fun MemoDialog(memo: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
 @Composable
 fun CustomizeDialog(
     settings: BoardSettings,
+    agenda: Agenda?,
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
@@ -82,7 +86,7 @@ fun CustomizeDialog(
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.padding(Dimens.regular)) {
-            CustomizePanel(settings, onChange, onPick, onClear, onChooseCity, onUseCurrentLocation, onDismiss)
+            CustomizePanel(settings, agenda, onChange, onPick, onClear, onChooseCity, onUseCurrentLocation, onDismiss)
         }
     }
 }
@@ -90,6 +94,7 @@ fun CustomizeDialog(
 @Composable
 private fun CustomizePanel(
     settings: BoardSettings,
+    agenda: Agenda?,
     onChange: ((BoardSettings) -> BoardSettings) -> Unit,
     onPick: () -> Unit,
     onClear: () -> Unit,
@@ -141,25 +146,29 @@ private fun CustomizePanel(
                         ),
                     )
                 }
-                Options(R.string.clock_position, Position.entries, settings.position, { value ->
-                    onChange { it.copy(position = value) }
-                }) { position ->
-                    OptionLabel(
-                        stringResource(
-                            when (position) {
-                                Position.Left -> R.string.left
-                                Position.Center -> R.string.center
-                                Position.Right -> R.string.right
-                            },
-                        ),
-                    )
-                }
                 Column {
                     Toggle(R.string.show_date, settings.showDate) { show -> onChange { it.copy(showDate = show) } }
+                    Toggle(R.string.show_memo, settings.showMemo) { show -> onChange { it.copy(showMemo = show) } }
                     Toggle(R.string.show_calendar, settings.showCalendar) { show ->
                         onChange { it.copy(showCalendar = show, calendarRequested = false) }
                     }
-                    Toggle(R.string.show_memo, settings.showMemo) { show -> onChange { it.copy(showMemo = show) } }
+                }
+                if (settings.showCalendar) {
+                    val layouts = listOf(Position.Left, Position.Right, Position.Center)
+                    Options(R.string.agenda_layout, layouts, settings.position, { value ->
+                        onChange { it.copy(position = value) }
+                    }) { position ->
+                        OptionLabel(
+                            stringResource(
+                                when (position) {
+                                    Position.Left -> R.string.clock_left_events_right
+                                    Position.Right -> R.string.clock_right_events_left
+                                    Position.Center -> R.string.clock_events_centered
+                                },
+                            ),
+                        )
+                    }
+                    CalendarChoices(agenda, settings.calendarIds, onChange)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 val count = settings.photos.size
@@ -214,6 +223,65 @@ private fun CustomizePanel(
                         OptionLabel(stringResource(if (useFahrenheit) R.string.fahrenheit else R.string.celsius))
                     }
                     WeatherCredits()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarChoices(
+    agenda: Agenda?,
+    selectedIds: Set<String>?,
+    onChange: ((BoardSettings) -> BoardSettings) -> Unit,
+) {
+    val calendars = (agenda as? Agenda.Upcoming)?.calendars.orEmpty()
+    Column {
+        Row(
+            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            SectionTitle(R.string.calendars)
+            if (calendars.size > 1) {
+                val all = calendars.selectedIds(selectedIds).size == calendars.size
+                TextButton({ onChange { it.copy(calendarIds = if (all) emptySet() else null) } }) {
+                    Text(stringResource(if (all) R.string.clear_all else R.string.select_all))
+                }
+            }
+        }
+        if (calendars.isEmpty()) {
+            val message = when (agenda) {
+                Agenda.PermissionRequired -> R.string.calendar_help
+                Agenda.Unavailable -> R.string.calendar_unavailable
+                is Agenda.Upcoming -> R.string.no_calendars
+                else -> R.string.calendar_loading
+            }
+            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+        }
+        calendars.forEach { calendar ->
+            val checked = selectedIds == null || calendar.id in selectedIds
+            Row(
+                Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) { enabled ->
+                    onChange { current ->
+                        val ids = current.calendarIds ?: calendars.selectedIds(null)
+                        current.copy(calendarIds = if (enabled) ids + calendar.id else ids - calendar.id)
+                    }
+                }.heightIn(min = Dimens.touch),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
+            ) {
+                Checkbox(checked, onCheckedChange = null)
+                Column(Modifier.weight(1f).padding(vertical = Dimens.tiny)) {
+                    Text(
+                        calendar.name.ifBlank { stringResource(R.string.unnamed_calendar, calendar.id) },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (calendar.account.isNotBlank() && calendar.account != calendar.name) {
+                        Text(
+                            calendar.account, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -283,8 +351,23 @@ private fun Toggle(@StringRes label: Int, checked: Boolean, onChange: (Boolean) 
 }
 
 @Preview(widthDp = 500, heightDp = 1024)
+@Preview(name = "Narrow settings", widthDp = 328, heightDp = 740)
 @Composable
 fun CustomizePreview() {
-    val settings = BoardSettings(city = City("Paris, FR", 48.85, 2.35))
-    HomePulseTheme { CustomizePanel(settings, {}, {}, {}, {}, {}, {}) }
+    val settings = BoardSettings(city = City("Paris, FR", 48.85, 2.35), calendarIds = setOf("1", "3"))
+    val agenda = Agenda.Upcoming(
+        emptyList(), ZoneId.systemDefault(),
+        listOf(
+            CalendarSource("1", "Family", "Personal"),
+            CalendarSource("2", "Work", "Office"),
+            CalendarSource("3", "Holidays", ""),
+        ),
+    )
+    HomePulseTheme { CustomizePanel(settings, agenda, {}, {}, {}, {}, {}, {}) }
+}
+
+@Preview(name = "Calendar off", widthDp = 500, heightDp = 800)
+@Composable
+fun CalendarOffPreview() {
+    HomePulseTheme { CustomizePanel(BoardSettings(showCalendar = false), null, {}, {}, {}, {}, null, {}) }
 }

@@ -13,6 +13,19 @@ class DeviceCalendarTest {
     private val pacific = ZoneId.of("America/Los_Angeles")
 
     @Test
+    fun `calendar selection uses visible IDs even for duplicate names and missing sources`() {
+        val sources = listOf(
+            CalendarSource("1", "Shared", "Work"),
+            CalendarSource("2", "Shared", "Personal"),
+            CalendarSource("3", "Holidays", "Personal"),
+        )
+        assertEquals(setOf("1", "2", "3"), sources.selectedIds(null))
+        assertEquals(setOf("2", "3"), sources.selectedIds(setOf("2", "3", "4")))
+        assertEquals(emptySet<String>(), sources.selectedIds(setOf("4")))
+        assertEquals(emptySet<String>(), sources.selectedIds(emptySet()))
+    }
+
+    @Test
     fun `details follow the selected recurrence when the calendar changes`() {
         val first = CalendarEvent(
             7, "Walk", Instant.parse("2026-12-22T04:00:00Z"), Instant.parse("2026-12-22T04:45:00Z"), false,

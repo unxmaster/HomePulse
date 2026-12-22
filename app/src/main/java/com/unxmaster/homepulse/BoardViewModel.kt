@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -53,8 +54,9 @@ class BoardViewModel(
         locationAccess.value = access
     }
 
-    val agenda = calendar.agenda()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), Agenda.Loading)
+    val agenda = calendar.agenda(
+        board.filterIsInstance<BoardState.Ready>().map { it.settings.calendarIds }.distinctUntilChanged(),
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), Agenda.Loading)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val weather = combine(board, locationAccess) { state, access ->

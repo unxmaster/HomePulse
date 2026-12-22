@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -157,28 +157,33 @@ private fun Board(
                     }
                     if (agenda == null || actions == null) {
                         clock()
-                    } else if (portrait) {
-                        val limit = maxHeight * 0.55f
+                    } else if (portrait || settings.position == Position.Center) {
+                        val tight = maxHeight < Dimens.shortHeight
+                        val limit = maxHeight * if (tight) 0.44f else 0.55f
                         Column {
                             Box(Modifier.fillMaxWidth().weight(1f, fill = false), contentAlignment = alignment) {
                                 clock()
                             }
                             AgendaPanel(
-                                agenda, now.toLocalDate(), settings.clockMode, system24Hour, actions.openEvent,
-                                Modifier.padding(start = inset, end = inset, top = Dimens.large, bottom = Dimens.gap)
-                                    .heightIn(max = limit),
+                                agenda, now.toLocalDate(), settings, system24Hour, actions.openEvent,
+                                Modifier.padding(
+                                    start = inset, end = inset,
+                                    top = if (tight) Dimens.tiny else Dimens.large,
+                                    bottom = if (tight) Dimens.tiny else Dimens.gap,
+                                ).heightIn(max = limit),
                             )
                         }
                     } else {
-                        val columnGap = maxOf(edge, Dimens.generous)
-                        val width = (maxWidth - columnGap) / 2
+                        val width = (maxWidth - maxOf(edge, Dimens.generous)) / 2
+                        val clockSide = if (right) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft
+                        val eventSide = if (right) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight
                         Box(
-                            Modifier.fillMaxSize().absolutePadding(right = width + columnGap),
+                            Modifier.align(clockSide).width(width).fillMaxHeight(),
                             contentAlignment = alignment,
                         ) { clock() }
                         AgendaPanel(
-                            agenda, now.toLocalDate(), settings.clockMode, system24Hour, actions.openEvent,
-                            Modifier.align(AbsoluteAlignment.CenterRight).width(width)
+                            agenda, now.toLocalDate(), settings, system24Hour, actions.openEvent,
+                            Modifier.align(eventSide).width(width)
                                 .padding(horizontal = inset, vertical = Dimens.small),
                         )
                     }
@@ -193,7 +198,7 @@ private fun Board(
                 if (settings.showMemo && settings.memo.isNotBlank()) {
                     MemoCard(settings.memo, short, actions?.editMemo)
                 } else if (settings.showMemo && actions != null) {
-                    BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo)
+                    BoardButton(R.drawable.ic_memo, stringResource(R.string.add_memo), actions.editMemo, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -226,10 +231,16 @@ private fun Header(actions: BoardActions, timer: BoardTimer?, compact: Boolean) 
 }
 
 @Composable
-private fun BoardButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, iconOnly: Boolean = false) {
+private fun BoardButton(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconOnly: Boolean = false,
+) {
     Surface(
         onClick = onClick, shape = CircleShape,
-        modifier = Modifier.semantics { role = Role.Button },
+        modifier = modifier.semantics { role = Role.Button },
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.52f),
         border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outline),
     ) {
@@ -339,7 +350,7 @@ private fun MemoCard(memo: String, short: Boolean, onEdit: (() -> Unit)?) {
                 Modifier.size(Dimens.icon), tint = MaterialTheme.colorScheme.primary,
             )
             Text(
-                memo, modifier = Modifier.weight(1f, fill = false), maxLines = if (short) 1 else 4,
+                memo, modifier = Modifier.weight(1f), maxLines = if (short) 1 else 4,
                 style = MaterialTheme.typography.bodyLarge, overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -354,7 +365,7 @@ private fun MemoCard(memo: String, short: Boolean, onEdit: (() -> Unit)?) {
     val background = MaterialTheme.colorScheme.surface.copy(alpha = 0.74f)
     val shape = MaterialTheme.shapes.large
     val border = BorderStroke(Dimens.hairline, MaterialTheme.colorScheme.outline)
-    val modifier = Modifier.widthIn(max = Dimens.memoWidth)
+    val modifier = Modifier.fillMaxWidth()
     if (onEdit == null) {
         Surface(modifier, shape, background, border = border, content = content)
     } else {
@@ -369,7 +380,20 @@ internal val previewActions = BoardActions({}, {}, {}, {}, {}, {}, {})
 @Preview(name = "Phone agenda", widthDp = 360, heightDp = 800)
 @Preview(name = "Landscape agenda", widthDp = 740, heightDp = 360)
 @Composable
-fun AgendaPreview() {
+fun AgendaPreview() = AgendaBoardPreview(Position.Left)
+
+@Preview(name = "Events left", widthDp = 1280, heightDp = 800)
+@Composable
+fun EventsLeftPreview() = AgendaBoardPreview(Position.Right)
+
+@Preview(name = "Centered tablet", widthDp = 1280, heightDp = 800)
+@Preview(name = "Centered portrait", widthDp = 360, heightDp = 800)
+@Preview(name = "Centered landscape", widthDp = 740, heightDp = 360)
+@Composable
+fun CenteredAgendaPreview() = AgendaBoardPreview(Position.Center)
+
+@Composable
+private fun AgendaBoardPreview(position: Position) {
     val zone = ZoneId.of("America/Los_Angeles")
     val events = listOf(
         CalendarEvent(
@@ -389,7 +413,7 @@ fun AgendaPreview() {
     )
     HomePulseTheme {
         Board(
-            BoardSettings(memo = "Pack the camera for tomorrow", fahrenheit = false),
+            BoardSettings(position = position, memo = "Pack the camera for tomorrow", fahrenheit = false),
             LocalDateTime.of(2026, 12, 21, 18, 40), false, null, previewActions,
             Weather.Current(null, Coordinates(34.05, -118.24), 17.8, 0, false),
             agenda = Agenda.Upcoming(events, zone),

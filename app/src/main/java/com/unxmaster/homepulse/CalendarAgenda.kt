@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.em
@@ -52,7 +53,7 @@ internal fun CalendarEvent.timeLabels(zone: ZoneId, mode: ClockMode, system24Hou
 internal fun AgendaPanel(
     agenda: Agenda,
     today: LocalDate,
-    mode: ClockMode,
+    settings: BoardSettings,
     system24Hour: Boolean,
     onOpen: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -60,17 +61,29 @@ internal fun AgendaPanel(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val shadow = boardTextShadow()
-    val titleStyle = type.titleMedium.copy(fontSize = Dimens.agendaTitle, shadow = shadow, color = colors.onSurface)
+    val centered = settings.position == Position.Center
+    val textAlign = if (centered) TextAlign.Center else TextAlign.Start
+    val titleStyle = type.titleMedium.copy(
+        fontSize = Dimens.agendaTitle, shadow = shadow, color = colors.onSurface, textAlign = textAlign,
+    )
     val timeStyle = type.bodyLarge.copy(
-        fontSize = Dimens.agendaTime, letterSpacing = 0.em, shadow = shadow, color = colors.onSurface,
+        fontSize = Dimens.agendaTime, letterSpacing = 0.em, shadow = shadow, color = colors.onSurface, textAlign = textAlign,
     )
     val message = when (agenda) {
         Agenda.Loading -> R.string.calendar_loading
         Agenda.Unavailable -> R.string.calendar_unavailable
         Agenda.PermissionRequired -> R.string.calendar_denied
-        is Agenda.Upcoming -> if (agenda.events.isEmpty()) R.string.calendar_empty else R.string.upcoming
+        is Agenda.Upcoming -> when {
+            agenda.events.isNotEmpty() -> R.string.upcoming
+            settings.calendarIds != null && agenda.calendars.selectedIds(settings.calendarIds).isEmpty() ->
+                R.string.no_calendars_selected
+            else -> R.string.calendar_empty
+        }
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.tiny)) {
+    Column(
+        modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.tiny),
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Dimens.small),
             verticalAlignment = Alignment.CenterVertically,
@@ -98,7 +111,7 @@ internal fun AgendaPanel(
                             event.title.ifBlank { stringResource(R.string.untitled_event) },
                             modifier = Modifier.fillMaxWidth(), style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        event.Schedule(agenda.zone, mode, system24Hour, timeStyle, today)
+                        event.Schedule(agenda.zone, settings.clockMode, system24Hour, timeStyle, today, centered)
                     }
                 }
             }
@@ -113,6 +126,7 @@ private fun CalendarEvent.Schedule(
     system24Hour: Boolean,
     style: TextStyle,
     today: LocalDate? = null,
+    centered: Boolean = false,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val detailed = today == null
@@ -141,6 +155,8 @@ private fun CalendarEvent.Schedule(
     }
     if (detailed) {
         Text(stringResource(R.string.event_when, date, time), style = style)
+    } else if (centered) {
+        Text(stringResource(R.string.event_summary, date, time), Modifier.fillMaxWidth(), style = style)
     } else {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(date, Modifier.padding(end = Dimens.small), style = style)

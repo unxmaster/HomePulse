@@ -80,6 +80,25 @@ class BoardRepositoryTest {
     }
 
     @Test
+    fun `reopening distinguishes all calendars from an explicit selection and none`() = runTest {
+        openBoard {
+            assertNull(settings.first().calendarIds)
+            update { it.copy(position = Position.Center, calendarIds = setOf("3", "7")) }
+            update { it.copy(showCalendar = false) }
+        }
+        openBoard {
+            assertEquals(setOf("3", "7"), settings.first().calendarIds)
+            assertEquals(Position.Center, settings.first().position)
+            update { it.copy(showCalendar = true, calendarIds = emptySet()) }
+        }
+        openBoard {
+            assertEquals(emptySet<String>(), settings.first().calendarIds)
+            update { it.copy(calendarIds = null) }
+        }
+        openBoard { assertNull(settings.first().calendarIds) }
+    }
+
+    @Test
     fun `replacement retains overlapping photos and clearing releases remaining grants`() = runTest {
         openBoard {
             replacePhotos(listOf("one", "two"))

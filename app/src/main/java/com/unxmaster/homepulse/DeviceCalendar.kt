@@ -1,9 +1,11 @@
 package com.unxmaster.homepulse
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.database.ContentObserver
 import android.database.sqlite.SQLiteException
 import android.provider.CalendarContract
+import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Instances
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -23,11 +25,20 @@ import java.time.ZonedDateTime
 
 private const val AgendaDays = 7L
 
+data class CalendarSource(val id: String, val name: String, val account: String)
+
+internal fun List<CalendarSource>.selectedIds(selection: Set<String>?): Set<String> =
+    map { it.id }.filterTo(mutableSetOf()) { selection == null || it in selection }
+
 sealed interface Agenda {
     data object Loading : Agenda
     data object PermissionRequired : Agenda
     data object Unavailable : Agenda
-    data class Upcoming(val events: List<CalendarEvent>, val zone: ZoneId) : Agenda {
+    data class Upcoming(
+        val events: List<CalendarEvent>,
+        val zone: ZoneId,
+        val calendars: List<CalendarSource> = emptyList(),
+    ) : Agenda {
         fun occurrence(key: String?) = key?.let { events.firstOrNull { event -> event.key == key } }
     }
 }
@@ -74,13 +85,12 @@ class DeviceCalendar(private val resolver: ContentResolver) {
         awaitClose { resolver.unregisterContentObserver(observer) }
     }.conflate()
 
-    fun agenda(): Flow<Agenda> {
+    fun agenda(calendarIds: Flow<Set<String>?>): Flow<Agenda> {
         val days = minuteTicks().map { it.toLocalDate() to ZoneId.systemDefault() }.distinctUntilChanged()
-        // Expand recurring instances only on calendar edits, day/zone changes or a new subscription.
-        val week = combine(changes(), days) { _, (day, zone) -> readWeek(day, zone) }
-        return combine(week, minuteTicks()) { events, _ ->
-            val now = ZonedDateTime.now()
-            if (events == null) Agenda.Unavailable else Agenda.Upcoming(upcomingEvents(events, now), now.zone)
+        val week = combine(changes(), days, calendarIds) { _, (day, zone), ids -> readWeek(day, zone, ids) }
+        return combine(week, minuteTicks()) { snapshot, _ ->
+            if (snapshot == null) Agenda.Unavailable
+            else snapshot.copy(events = upcomingEvents(snapshot.events, ZonedDateTime.now(snapshot.zone)))
         }.catch { error ->
             when (error) {
                 is SecurityException -> emit(Agenda.PermissionRequired)
@@ -90,7 +100,25 @@ class DeviceCalendar(private val resolver: ContentResolver) {
         }.flowOn(Dispatchers.IO)
     }
 
-    private fun readWeek(day: LocalDate, zone: ZoneId): List<CalendarEvent>? {
+    private fun readCalendars(): List<CalendarSource>? {
+        val projection = arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME)
+        return resolver.query(
+            Calendars.CONTENT_URI, projection, "${Calendars.VISIBLE} = 1", null,
+            "${Calendars.CALENDAR_DISPLAY_NAME} COLLATE NOCASE, ${Calendars.ACCOUNT_NAME}",
+        )?.use { rows ->
+            buildList {
+                while (rows.moveToNext()) {
+                    add(CalendarSource(rows.getString(0), rows.getString(1).orEmpty(), rows.getString(2).orEmpty()))
+                }
+            }
+        }
+    }
+
+    private fun readWeek(day: LocalDate, zone: ZoneId, selection: Set<String>?): Agenda.Upcoming? {
+        val calendars = readCalendars() ?: return null
+        val ids = calendars.selectedIds(selection)
+        if (ids.isEmpty()) return Agenda.Upcoming(emptyList(), zone, calendars)
+
         // Include both the device-midnight and UTC-midnight boundaries before filtering locally.
         val until = day.plusDays(AgendaDays)
         val from = minOf(day.atStartOfDay(zone).toInstant(), day.atStartOfDay(UTC).toInstant())
@@ -100,8 +128,13 @@ class DeviceCalendar(private val resolver: ContentResolver) {
             Instances.STATUS, Instances.SELF_ATTENDEE_STATUS,
             Instances.EVENT_LOCATION, Instances.DESCRIPTION, Instances.CALENDAR_DISPLAY_NAME,
         )
-        return Instances.query(resolver, projection, from.toEpochMilli(), to.toEpochMilli())?.use { rows ->
-            buildList {
+        val uri = Instances.CONTENT_URI.buildUpon().apply {
+            ContentUris.appendId(this, from.toEpochMilli())
+            ContentUris.appendId(this, to.toEpochMilli())
+        }.build()
+        val where = "${Instances.VISIBLE} = 1 AND ${Instances.CALENDAR_ID} IN (${ids.joinToString { "?" }})"
+        val events = resolver.query(uri, projection, where, ids.toTypedArray(), null)?.use { rows ->
+            buildList<CalendarEvent> {
                 while (rows.moveToNext()) {
                     if (rows.getInt(5) == Instances.STATUS_CANCELED ||
                         rows.getInt(6) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED
@@ -116,6 +149,7 @@ class DeviceCalendar(private val resolver: ContentResolver) {
                     )
                 }
             }
-        }
+        } ?: return null
+        return Agenda.Upcoming(events, zone, calendars)
     }
 }
